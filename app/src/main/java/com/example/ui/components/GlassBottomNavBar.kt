@@ -1,11 +1,12 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -35,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.example.MainActivity
 import com.example.R
 import com.example.model.GlassThemePreset
+import com.example.ui.theme.GlassRadius
 import com.example.ui.theme.glass
 
 @Composable
@@ -47,49 +52,108 @@ fun GlassBottomNavBar(
     val palette = MaterialTheme.glass
     val animatedAccent by animateColorAsState(
         targetValue = activePreset.accentColor(palette.isLight),
+        animationSpec = tween(180),
         label = "bottom_nav_accent",
     )
-    val barShape = remember { RoundedCornerShape(20.dp) }
 
-    Box(
+    if (palette.isClassicUi) {
+        val navShape = remember { RoundedCornerShape(24.dp) }
+        val borderColor = activePreset.borderColor(palette.isLight, isClassicUi = true).copy(alpha = 0.55f)
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(palette.canvasBackground)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .clip(navShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                palette.glassSheenTop.copy(alpha = if (palette.isLight) 0.5f else 0.14f),
+                                palette.dockBackground,
+                            )
+                        )
+                    )
+                    .border(1.dp, borderColor, navShape)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassNavTabItem(
+                    label = stringResource(R.string.nav_tasks),
+                    iconRes = R.drawable.ic_ui_tasks,
+                    selected = activeTab == MainActivity.TAB_TASKS,
+                    accentColor = animatedAccent,
+                    onClick = { onSelectTab(MainActivity.TAB_TASKS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("nav_tab_tasks"),
+                )
+                GlassNavTabItem(
+                    label = stringResource(R.string.nav_habits),
+                    iconRes = R.drawable.ic_ui_repeat,
+                    selected = activeTab == MainActivity.TAB_HABITS,
+                    accentColor = animatedAccent,
+                    onClick = { onSelectTab(MainActivity.TAB_HABITS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("nav_tab_habits"),
+                )
+            }
+        }
+        return
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(palette.canvasBackground)
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .background(palette.dockBackground),
     ) {
-        Row(
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = palette.glassBorderSubtle,
+        )
+        Box(
             modifier = Modifier
-                .widthIn(max = 600.dp)
                 .fillMaxWidth()
-                .clip(barShape)
-                .background(palette.dockBackground)
-                .border(1.dp, palette.glassBorderSubtle, barShape)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            GlassNavTabItem(
-                label = stringResource(R.string.nav_tasks),
-                iconRes = R.drawable.ic_ui_tasks,
-                selected = activeTab == MainActivity.TAB_TASKS,
-                accentColor = animatedAccent,
-                onClick = { onSelectTab(MainActivity.TAB_TASKS) },
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag("nav_tab_tasks"),
-            )
-            GlassNavTabItem(
-                label = stringResource(R.string.nav_habits),
-                iconRes = R.drawable.ic_ui_repeat,
-                selected = activeTab == MainActivity.TAB_HABITS,
-                accentColor = animatedAccent,
-                onClick = { onSelectTab(MainActivity.TAB_HABITS) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("nav_tab_habits"),
-            )
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassNavTabItem(
+                    label = stringResource(R.string.nav_tasks),
+                    iconRes = R.drawable.ic_ui_tasks,
+                    selected = activeTab == MainActivity.TAB_TASKS,
+                    accentColor = animatedAccent,
+                    onClick = { onSelectTab(MainActivity.TAB_TASKS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("nav_tab_tasks"),
+                )
+                GlassNavTabItem(
+                    label = stringResource(R.string.nav_habits),
+                    iconRes = R.drawable.ic_ui_repeat,
+                    selected = activeTab == MainActivity.TAB_HABITS,
+                    accentColor = animatedAccent,
+                    onClick = { onSelectTab(MainActivity.TAB_HABITS) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("nav_tab_habits"),
+                )
+            }
         }
     }
 }
@@ -104,17 +168,20 @@ private fun GlassNavTabItem(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val pillShape = remember { RoundedCornerShape(16.dp) }
+    val isClassic = palette.isClassicUi
+    val pillShape = remember(isClassic) { RoundedCornerShape(if (isClassic) 18.dp else GlassRadius.Small) }
     val bgColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.16f) else Color.Transparent,
+        targetValue = when {
+            selected && isClassic -> accentColor.copy(alpha = 0.18f)
+            selected -> accentColor.copy(alpha = 0.12f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(180),
         label = "nav_tab_bg_$label",
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.45f) else Color.Transparent,
-        label = "nav_tab_border_$label",
-    )
     val contentColor by animateColorAsState(
-        targetValue = if (selected) accentColor else palette.textSecondary,
+        targetValue = if (selected) accentColor else palette.textMuted,
+        animationSpec = tween(180),
         label = "nav_tab_content_$label",
     )
 
@@ -123,7 +190,13 @@ private fun GlassNavTabItem(
             .height(48.dp)
             .clip(pillShape)
             .background(bgColor)
-            .border(1.dp, borderColor, pillShape)
+            .then(
+                if (isClassic && selected) {
+                    Modifier.border(1.dp, accentColor.copy(alpha = 0.48f), pillShape)
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
@@ -139,7 +212,7 @@ private fun GlassNavTabItem(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = contentColor,
             maxLines = 1,

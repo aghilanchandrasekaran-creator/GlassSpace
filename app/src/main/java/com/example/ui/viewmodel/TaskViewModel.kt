@@ -164,4 +164,10 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
             repository.setLightMode(isLight)
         }
     }
+
+    fun setUseClassicUi(useClassic: Boolean) {
+        viewModelScope.launch {
+            repository.setUseClassicUi(useClassic)
+        }
+    }
 }

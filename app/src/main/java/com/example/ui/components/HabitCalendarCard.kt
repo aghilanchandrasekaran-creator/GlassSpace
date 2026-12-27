@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -45,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CalendarMarkStyle
+import com.example.ui.theme.GlassRadius
+import com.example.ui.theme.GlassSpacing
 import com.example.ui.theme.glass
 import com.example.ui.viewmodel.HabitItemUi
 import com.example.util.HabitDateUtils
@@ -66,9 +71,9 @@ fun HabitCalendarCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val doneGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF22C55E)
-    val doneGreenSoft = if (palette.isLight) Color(0x2616A34A) else Color(0x3322C55E)
-    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val doneColor = palette.success
+    val doneSoft = palette.successSoft
+    val cardShape = remember { RoundedCornerShape(GlassRadius.Medium) }
 
     val selectedHabit = remember(habits, selectedHabitId) {
         habits.firstOrNull { it.habit.id == selectedHabitId }
@@ -123,16 +128,31 @@ fun HabitCalendarCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(palette.glassSurface)
-            .border(1.dp, palette.glassBorderSubtle, cardShape)
-            .padding(vertical = 14.dp)
+            .background(
+                if (palette.isClassicUi) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.glassSheenTop.copy(alpha = if (palette.isLight) 0.5f else 0.14f),
+                            palette.glassSurface,
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(colors = listOf(palette.surface, palette.surface))
+                }
+            )
+            .border(
+                width = if (palette.isClassicUi) 1.dp else 0.75.dp,
+                color = if (palette.isClassicUi) accentColor.copy(alpha = 0.42f) else palette.glassBorderSubtle,
+                shape = cardShape,
+            )
+            .padding(top = 12.dp, bottom = 16.dp)
             .testTag("habit_calendar_card"),
     ) {
         // Month navigation header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = GlassSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
@@ -160,16 +180,18 @@ fun HabitCalendarCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val calendarSubtitle = when {
+                    selectedHabit != null -> stringResource(
+                        R.string.calendar_history_for,
+                        selectedHabit.habit.title,
+                    )
+                    habits.isEmpty() -> stringResource(R.string.calendar_empty_subtitle)
+                    else -> stringResource(R.string.calendar_all_habits_subtitle)
+                }
                 Text(
-                    text = if (selectedHabit != null) {
-                        "DAILY HISTORY • ${selectedHabit.habit.title}"
-                    } else if (habits.isEmpty()) {
-                        "ADD A HABIT TO START TRACKING"
-                    } else {
-                        "ALL HABITS OVERVIEW"
-                    },
+                    text = if (palette.isClassicUi) calendarSubtitle.uppercase() else calendarSubtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = accentColor,
+                    color = if (palette.isClassicUi) accentColor else palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -190,16 +212,16 @@ fun HabitCalendarCard(
             }
         }
 
-        // Habit selector pills for inspecting a single habit or All Habits
+        // Habit filter chips
         if (habits.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = GlassSpacing.Lg),
+                horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Sm),
             ) {
                 item(key = "all_habits_chip") {
                     CalendarFilterChip(
-                        label = "All",
+                        label = stringResource(R.string.filter_all),
                         selected = selectedHabitId == null,
                         accentColor = accentColor,
                         onClick = { onSelectHabit(null) },
@@ -221,13 +243,13 @@ fun HabitCalendarCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         // Day-of-week header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = GlassSpacing.Md),
         ) {
             DAY_LABELS.forEach { day ->
                 Text(
@@ -242,7 +264,7 @@ fun HabitCalendarCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Calendar grid
+        // Read-only calendar grid (intentionally non-toggling)
         val totalCells = startOffset + daysInMonth
         val rows = (totalCells + 6) / 7
         val activeHabitIds = remember(habits) { habits.map { it.habit.id }.toSet() }
@@ -250,7 +272,7 @@ fun HabitCalendarCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = GlassSpacing.Md),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             for (rowIndex in 0 until rows) {
@@ -284,8 +306,8 @@ fun HabitCalendarCard(
                                 isFuture = isFuture,
                                 markStyle = markStyle,
                                 accentColor = accentColor,
-                                doneGreen = doneGreen,
-                                doneGreenSoft = doneGreenSoft,
+                                doneColor = doneColor,
+                                doneSoft = doneSoft,
                                 modifier = Modifier
                                     .weight(1f)
                                     .aspectRatio(1f)
@@ -298,32 +320,79 @@ fun HabitCalendarCard(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = GlassSpacing.Lg),
+            color = palette.glassBorderSubtle.copy(alpha = 0.7f),
+            thickness = 0.5.dp,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Summary stats row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CalendarStatPill(
-                label = "Streak",
-                value = "${displayedStreak}d",
-                accentColor = if (displayedStreak > 0) doneGreen else accentColor,
-                modifier = Modifier.weight(1f),
-            )
-            CalendarStatPill(
-                label = "This Month",
-                value = "$monthCompletedCount",
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f),
-            )
-            CalendarStatPill(
-                label = "Check-ins",
-                value = "$totalCheckIns",
-                accentColor = palette.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
+        // Clean typographic summary stats separated by thin hairlines (no nested bordered boxes)
+        if (palette.isClassicUi) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = GlassSpacing.Lg),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CalendarStatPill(
+                    label = stringResource(R.string.calendar_stat_streak).uppercase(),
+                    value = "${displayedStreak}d",
+                    valueColor = if (displayedStreak > 0) doneColor else palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                CalendarStatPill(
+                    label = stringResource(R.string.calendar_stat_month).uppercase(),
+                    value = "$monthCompletedCount",
+                    valueColor = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                CalendarStatPill(
+                    label = stringResource(R.string.calendar_stat_checkins).uppercase(),
+                    value = "$totalCheckIns",
+                    valueColor = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = GlassSpacing.Lg),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CalendarStatColumn(
+                    label = stringResource(R.string.calendar_stat_streak),
+                    value = "${displayedStreak}d",
+                    valueColor = if (displayedStreak > 0) doneColor else palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .height(28.dp)
+                        .background(palette.glassBorderSubtle),
+                )
+                CalendarStatColumn(
+                    label = stringResource(R.string.calendar_stat_month),
+                    value = "$monthCompletedCount",
+                    valueColor = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(0.5.dp)
+                        .height(28.dp)
+                        .background(palette.glassBorderSubtle),
+                )
+                CalendarStatColumn(
+                    label = stringResource(R.string.calendar_stat_checkins),
+                    value = "$totalCheckIns",
+                    valueColor = palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -337,18 +406,13 @@ private fun CalendarFilterChip(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val shape = remember { RoundedCornerShape(10.dp) }
+    val shape = remember { RoundedCornerShape(GlassRadius.Small) }
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .height(34.dp)
             .clip(shape)
-            .background(if (selected) accentColor.copy(alpha = 0.18f) else palette.pillBackground)
-            .border(
-                width = if (selected) 1.25.dp else 0.8.dp,
-                color = if (selected) accentColor else palette.glassBorderSubtle,
-                shape = shape,
-            )
+            .background(if (selected) accentColor.copy(alpha = 0.14f) else palette.surfaceVariant)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -356,7 +420,7 @@ private fun CalendarFilterChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
             color = if (selected) accentColor else palette.textSecondary,
             maxLines = 1,
@@ -374,8 +438,8 @@ private fun CalendarDayCell(
     isFuture: Boolean,
     markStyle: CalendarMarkStyle,
     accentColor: Color,
-    doneGreen: Color,
-    doneGreenSoft: Color,
+    doneColor: Color,
+    doneSoft: Color,
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
@@ -385,28 +449,27 @@ private fun CalendarDayCell(
     val showCrossOut = isComplete && (markStyle == CalendarMarkStyle.CROSSED_OUT || markStyle == CalendarMarkStyle.BOTH)
 
     val bgColor = when {
-        showGreenFill && markStyle == CalendarMarkStyle.GREEN_FILL -> doneGreen
-        showGreenFill && markStyle == CalendarMarkStyle.BOTH -> doneGreenSoft
-        isComplete && markStyle == CalendarMarkStyle.CROSSED_OUT -> palette.pillBackground
-        isPartial -> doneGreen.copy(alpha = 0.12f)
+        showGreenFill && markStyle == CalendarMarkStyle.GREEN_FILL -> doneColor
+        showGreenFill && markStyle == CalendarMarkStyle.BOTH -> doneSoft
+        isComplete && markStyle == CalendarMarkStyle.CROSSED_OUT -> palette.surfaceVariant
+        isPartial -> doneSoft
         else -> Color.Transparent
     }
     val borderColor = when {
         isToday -> accentColor
-        showGreenFill && markStyle == CalendarMarkStyle.BOTH -> doneGreen.copy(alpha = 0.65f)
-        isComplete && markStyle == CalendarMarkStyle.CROSSED_OUT -> accentColor.copy(alpha = 0.35f)
-        isPartial -> doneGreen.copy(alpha = 0.32f)
+        showGreenFill && markStyle == CalendarMarkStyle.BOTH -> doneColor.copy(alpha = 0.45f)
         else -> Color.Transparent
     }
     val textColor = when {
-        showGreenFill && markStyle == CalendarMarkStyle.GREEN_FILL -> Color.White
-        showGreenFill && markStyle == CalendarMarkStyle.BOTH -> doneGreen
+        showGreenFill && markStyle == CalendarMarkStyle.GREEN_FILL ->
+            if (palette.isLight) Color.White else palette.canvasBackground
+        showGreenFill && markStyle == CalendarMarkStyle.BOTH -> doneColor
         isComplete && markStyle == CalendarMarkStyle.CROSSED_OUT -> palette.textMuted
-        isFuture -> palette.textMuted.copy(alpha = 0.4f)
+        isFuture -> palette.textMuted.copy(alpha = 0.45f)
         isToday -> accentColor
         else -> palette.textPrimary
     }
-    val slashColor = if (markStyle == CalendarMarkStyle.BOTH) doneGreen else accentColor
+    val slashColor = if (markStyle == CalendarMarkStyle.BOTH) doneColor else accentColor
 
     Box(
         modifier = modifier
@@ -414,7 +477,7 @@ private fun CalendarDayCell(
             .background(bgColor)
             .then(
                 if (borderColor != Color.Transparent) {
-                    Modifier.border(if (isToday) 1.5.dp else 1.dp, borderColor, shape)
+                    Modifier.border(if (isToday) 1.3.dp else 0.75.dp, borderColor, shape)
                 } else {
                     Modifier
                 }
@@ -424,7 +487,8 @@ private fun CalendarDayCell(
         Text(
             text = dayNumber.toString(),
             style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isComplete || isToday) FontWeight.Bold else FontWeight.Medium
+                fontWeight = if (isComplete || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                fontFeatureSettings = "tnum",
             ),
             color = textColor,
             maxLines = 1,
@@ -433,10 +497,10 @@ private fun CalendarDayCell(
         if (showCrossOut) {
             Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
                 drawLine(
-                    color = slashColor.copy(alpha = 0.92f),
+                    color = slashColor.copy(alpha = 0.85f),
                     start = Offset(0f, size.height),
                     end = Offset(size.width, 0f),
-                    strokeWidth = 2.2.dp.toPx(),
+                    strokeWidth = 1.9.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
             }
@@ -447,9 +511,41 @@ private fun CalendarDayCell(
                     .padding(bottom = 4.dp)
                     .size(4.dp)
                     .clip(CircleShape)
-                    .background(doneGreen),
+                    .background(doneColor),
             )
         }
+    }
+}
+
+@Composable
+private fun CalendarStatColumn(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val palette = MaterialTheme.glass
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = valueColor,
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.height(1.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -457,7 +553,7 @@ private fun CalendarDayCell(
 private fun CalendarStatPill(
     label: String,
     value: String,
-    accentColor: Color,
+    valueColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
@@ -466,16 +562,20 @@ private fun CalendarStatPill(
         modifier = modifier
             .clip(shape)
             .background(palette.pillBackground)
-            .border(0.75.dp, palette.glassBorderSubtle, shape)
-            .padding(vertical = 8.dp, horizontal = 8.dp),
+            .border(0.75.dp, palette.pillBorder, shape)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = accentColor,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = valueColor,
             maxLines = 1,
         )
+        Spacer(modifier = Modifier.height(1.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -494,7 +594,7 @@ fun CalendarMarkStyleSelector(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val doneGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF22C55E)
+    val doneColor = palette.success
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -504,78 +604,84 @@ fun CalendarMarkStyleSelector(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Sm))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Sm),
         ) {
             CalendarMarkStyle.entries.forEach { style ->
                 val isSelected = style == selectedStyle
-                val borderColor by animateColorAsState(
-                    targetValue = if (isSelected) accentColor else palette.glassBorderSubtle,
-                    label = "cal_style_border_${style.id}",
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) accentColor.copy(alpha = 0.14f) else palette.surfaceVariant,
+                    animationSpec = tween(160),
+                    label = "cal_style_bg_${style.id}",
                 )
-                val pillShape = remember { RoundedCornerShape(12.dp) }
+                val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .height(62.dp)
+                        .height(64.dp)
                         .clip(pillShape)
-                        .background(if (isSelected) accentColor.copy(alpha = 0.14f) else palette.pillBackground)
-                        .border(if (isSelected) 1.5.dp else 1.dp, borderColor, pillShape)
+                        .background(bgColor)
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(1.dp, accentColor.copy(alpha = 0.45f), pillShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .clickable { onSelectStyle(style) }
-                        .padding(vertical = 7.dp, horizontal = 4.dp)
+                        .padding(vertical = 8.dp, horizontal = 4.dp)
                         .testTag("calendar_mark_style_${style.id}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     val sampleShape = remember { RoundedCornerShape(7.dp) }
                     val sampleBg = when (style) {
-                        CalendarMarkStyle.GREEN_FILL -> doneGreen
-                        CalendarMarkStyle.CROSSED_OUT -> palette.surfaceVariant
-                        CalendarMarkStyle.BOTH -> doneGreen.copy(alpha = 0.24f)
+                        CalendarMarkStyle.GREEN_FILL -> doneColor
+                        CalendarMarkStyle.CROSSED_OUT -> palette.surface
+                        CalendarMarkStyle.BOTH -> palette.successSoft
                     }
                     val sampleText = when (style) {
-                        CalendarMarkStyle.GREEN_FILL -> Color.White
+                        CalendarMarkStyle.GREEN_FILL ->
+                            if (palette.isLight) Color.White else palette.canvasBackground
                         CalendarMarkStyle.CROSSED_OUT -> palette.textMuted
-                        CalendarMarkStyle.BOTH -> doneGreen
+                        CalendarMarkStyle.BOTH -> doneColor
                     }
                     Box(
                         modifier = Modifier
                             .size(24.dp)
                             .clip(sampleShape)
-                            .background(sampleBg)
-                            .then(
-                                if (style == CalendarMarkStyle.BOTH) {
-                                    Modifier.border(1.dp, doneGreen.copy(alpha = 0.65f), sampleShape)
-                                } else {
-                                    Modifier
-                                }
-                            ),
+                            .background(sampleBg),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = "12",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
                             color = sampleText,
                         )
                         if (style != CalendarMarkStyle.GREEN_FILL) {
                             Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
                                 drawLine(
-                                    color = if (style == CalendarMarkStyle.BOTH) doneGreen else accentColor,
+                                    color = if (style == CalendarMarkStyle.BOTH) doneColor else accentColor,
                                     start = Offset(0f, size.height),
                                     end = Offset(size.width, 0f),
-                                    strokeWidth = 1.9.dp.toPx(),
+                                    strokeWidth = 1.8.dp.toPx(),
                                     cap = StrokeCap.Round,
                                 )
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                     Text(
                         text = style.displayName,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                         color = if (isSelected) palette.textPrimary else palette.textSecondary,
                         maxLines = 1,
                         softWrap = false,

@@ -9,7 +9,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -53,6 +52,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +76,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,8 +89,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.local.HabitEntity
 import com.example.data.repository.TaskRepository
@@ -111,7 +112,10 @@ import com.example.ui.components.HabitStreakBarCard
 import com.example.ui.components.LiveHabitWidgetPreviewCard
 import com.example.ui.components.StrikeoutStylePill
 import com.example.ui.components.StrikeoutTaskTitle
+import com.example.ui.components.UiStyleToggleButton
 import com.example.ui.components.WidgetTransparencyControl
+import com.example.ui.theme.GlassRadius
+import com.example.ui.theme.GlassSpacing
 import com.example.ui.theme.glass
 import com.example.ui.viewmodel.HabitItemUi
 import com.example.ui.viewmodel.HabitTrackerUiState
@@ -139,6 +143,7 @@ fun HabitsScreen(
     onSelectStrikeoutStyle: (StrikeoutStyle) -> Unit,
     onToggleHabitCelebration: (Boolean) -> Unit,
     onToggleHabitWidgetMinimized: () -> Unit,
+    onSetUseClassicUi: (Boolean) -> Unit = {},
     onLaunchQuickAddHabitOverlay: () -> Unit,
     onTransparencyPeekChanged: (Boolean) -> Unit = {},
 ) {
@@ -184,7 +189,7 @@ fun HabitsScreen(
 
     val chromeAlpha by animateFloatAsState(
         targetValue = if (isScrubbingTransparency) 0f else 1f,
-        animationSpec = tween(durationMillis = if (isScrubbingTransparency) 160 else 240),
+        animationSpec = tween(durationMillis = if (isScrubbingTransparency) 150 else 210),
         label = "habits_chrome_alpha",
     )
 
@@ -194,7 +199,7 @@ fun HabitsScreen(
     val celebrationEnabled = uiState.preferences.habitCelebrationEnabled
     val vibrationEnabled = uiState.preferences.strikeoutVibrationEnabled
     val soundEnabled = uiState.preferences.completionSoundEnabled
-    val doneGreen = if (isLightMode) Color(0xFF16A34A) else Color(0xFF4ADE80)
+    val doneColor = palette.success
 
     LaunchedEffect(celebrationEnabled) {
         if (!celebrationEnabled) {
@@ -202,13 +207,9 @@ fun HabitsScreen(
         }
     }
 
-    val animatedGlow by animateColorAsState(
-        targetValue = activePreset.accentGlowColor(isLightMode),
-        animationSpec = spring(stiffness = Spring.StiffnessVeryLow),
-        label = "habits_ambient_glow",
-    )
     val animatedAccent by animateColorAsState(
         targetValue = activePreset.accentColor(isLightMode),
+        animationSpec = tween(durationMillis = 180),
         label = "habits_screen_accent",
     )
 
@@ -243,6 +244,8 @@ fun HabitsScreen(
         onToggleHabitForDate(habitId, uiState.todayKey)
     }
 
+    val isClassicUi = palette.isClassicUi
+
     Scaffold(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -251,7 +254,7 @@ fun HabitsScreen(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .graphicsLayer { alpha = chromeAlpha }
-                    .padding(bottom = 80.dp),
+                    .padding(bottom = 84.dp),
             )
         },
     ) { _ ->
@@ -262,66 +265,96 @@ fun HabitsScreen(
                 .background(palette.canvasBackground.copy(alpha = chromeAlpha)),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = chromeAlpha }
-                    .drawWithCache {
-                        val glowCenter = Offset(size.width * 0.78f, size.height * 0.08f)
-                        val glowRadius = size.maxDimension * 0.55f
-                        val glowBrush = Brush.radialGradient(
-                            colors = listOf(animatedGlow, Color.Transparent),
-                            center = glowCenter,
-                            radius = glowRadius,
-                        )
-                        onDrawBehind {
-                            drawCircle(
-                                brush = glowBrush,
-                                radius = glowRadius,
-                                center = glowCenter,
+            if (isClassicUi) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = chromeAlpha }
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    activePreset.accentGlowColor(isLightMode, isClassicUi = true),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(900f, 160f),
+                                radius = 820f,
                             )
-                        }
-                    },
-            )
-
+                        ),
+                )
+            }
             Column(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars),
             ) {
-                // Header
+                // 1. Calm editorial header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer { alpha = chromeAlpha }
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 14.dp),
+                        .padding(
+                            start = GlassSpacing.Screen,
+                            end = GlassSpacing.Screen,
+                            top = GlassSpacing.Lg,
+                            bottom = GlassSpacing.Md,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 12.dp),
+                            .padding(end = GlassSpacing.Sm),
                     ) {
                         Text(
                             text = stringResource(R.string.nav_habits),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = if (isClassicUi) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.displaySmall
+                            },
                             color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val allHabitsDone = uiState.habits.isNotEmpty() && uiState.doneTodayCount == uiState.habits.size
+                        val subtitleText = if (isClassicUi) {
+                            when {
+                                uiState.habits.isEmpty() -> stringResource(R.string.classic_habits_empty_subtitle)
+                                else -> stringResource(
+                                    R.string.classic_habits_done_of_total,
+                                    uiState.doneTodayCount,
+                                    uiState.habits.size,
+                                )
+                            }
+                        } else {
+                            when {
+                                uiState.habits.isEmpty() -> stringResource(R.string.habits_empty_subtitle)
+                                allHabitsDone -> stringResource(R.string.habits_all_done_today)
+                                else -> stringResource(
+                                    R.string.habits_done_of_total,
+                                    uiState.doneTodayCount,
+                                    uiState.habits.size,
+                                )
+                            }
+                        }
                         Text(
-                            text = when {
-                                uiState.habits.isEmpty() -> "BUILD DAILY MOMENTUM"
-                                uiState.doneTodayCount == uiState.habits.size -> "ALL COMPLETE TODAY"
-                                else -> "${uiState.doneTodayCount} OF ${uiState.habits.size} DONE TODAY"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.habits.isNotEmpty() && uiState.doneTodayCount == uiState.habits.size) {
-                                doneGreen
+                            text = subtitleText,
+                            style = if (isClassicUi) {
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                )
                             } else {
-                                animatedAccent
+                                MaterialTheme.typography.bodyMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                )
+                            },
+                            color = when {
+                                allHabitsDone -> doneColor
+                                isClassicUi -> animatedAccent
+                                else -> palette.textSecondary
                             },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -329,149 +362,112 @@ fun HabitsScreen(
                     }
 
                     Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(palette.glassSurface)
-                            .border(
-                                1.dp,
-                                activePreset.borderColor(isLightMode),
-                                RoundedCornerShape(16.dp),
-                            )
-                            .clickable {
-                                requestPinHabitWidget(
-                                    context = context,
-                                    onFeedback = { message ->
-                                        scope.launch { snackbarHostState.showSnackbar(message) }
-                                    },
-                                )
-                            }
-                            .padding(horizontal = 14.dp)
-                            .testTag("pin_habit_widget_button"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_widgets),
-                            contentDescription = stringResource(R.string.action_pin_widget),
-                            tint = animatedAccent,
-                            modifier = Modifier.size(17.dp),
+                        UiStyleToggleButton(
+                            useClassicUi = isClassicUi,
+                            accentColor = animatedAccent,
+                            onToggle = { onSetUseClassicUi(!isClassicUi) },
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_pin_widget),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+
+                        val pinShape = RoundedCornerShape(if (isClassicUi) 24.dp else GlassRadius.Small)
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(pinShape)
+                                .background(
+                                    if (isClassicUi) animatedAccent.copy(alpha = 0.14f) else palette.surface
+                                )
+                                .border(
+                                    width = if (isClassicUi) 1.dp else 0.75.dp,
+                                    color = if (isClassicUi) animatedAccent.copy(alpha = 0.58f) else palette.glassBorderSubtle,
+                                    shape = pinShape,
+                                )
+                                .clickable {
+                                    requestPinHabitWidget(
+                                        context = context,
+                                        onFeedback = { message ->
+                                            scope.launch { snackbarHostState.showSnackbar(message) }
+                                        },
+                                    )
+                                }
+                                .padding(horizontal = 10.dp)
+                                .testTag("pin_habit_widget_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_widgets),
+                                contentDescription = stringResource(R.string.action_pin_widget),
+                                tint = if (isClassicUi) animatedAccent else palette.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.action_pin_widget_short),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isClassicUi) animatedAccent else palette.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
 
-                // Scrollable Content
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
-                ) {
-                    item(key = "habit_widget_preview") {
-                        Column(
-                            modifier = Modifier
-                                .padding(horizontal = 20.dp)
-                                .graphicsLayer { alpha = chromeAlpha },
-                        ) {
-                            LiveHabitWidgetPreviewCard(
-                                theme = activePreset,
-                                widgetTransparency = uiState.preferences.widgetTransparency,
-                                minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
-                                expandedCornerStyle = uiState.preferences.expandedCornerStyle,
-                                strikeoutStyle = uiState.preferences.strikeoutStyle,
-                                habits = uiState.habits,
-                                isMinimized = uiState.preferences.isHabitWidgetMinimized,
-                                celebrationEnabled = celebrationEnabled,
-                                onToggleMinimized = onToggleHabitWidgetMinimized,
-                                onToggleHabitToday = handleToggleHabitToday,
-                                onSelectHabit = { habitId -> onSelectHabit(habitId) },
-                                onQuickAddClick = onLaunchQuickAddHabitOverlay,
+                // Scrollable content — today's habits first, analytics & widget preview below
+                val habitCustomizeCard: @Composable () -> Unit = {
+                    val cardShape = remember { RoundedCornerShape(GlassRadius.Medium) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = GlassSpacing.Screen)
+                            .clip(cardShape)
+                            .background(
+                                if (isClassicUi) {
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            palette.glassSheenTop.copy(alpha = (if (isLightMode) 0.5f else 0.14f) * chromeAlpha),
+                                            palette.glassSurface.copy(alpha = chromeAlpha),
+                                        )
+                                    )
+                                } else {
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            palette.surface.copy(alpha = chromeAlpha),
+                                            palette.surface.copy(alpha = chromeAlpha),
+                                        )
+                                    )
+                                }
                             )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-
-                    item(key = "habit_streak_bar") {
-                        HabitStreakBarCard(
-                            habits = uiState.habits,
-                            selectedHabitId = uiState.selectedHabitId,
-                            logsByDateKey = uiState.logsByDateKey,
-                            todayKey = uiState.todayKey,
-                            accentColor = animatedAccent,
-                            modifier = Modifier
-                                .graphicsLayer { alpha = chromeAlpha }
-                                .padding(horizontal = 20.dp),
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-
-                    item(key = "habit_calendar") {
-                        HabitCalendarCard(
-                            habits = uiState.habits,
-                            selectedHabitId = uiState.selectedHabitId,
-                            logsByDateKey = uiState.logsByDateKey,
-                            displayedYear = uiState.displayedYear,
-                            displayedMonth = uiState.displayedMonth,
-                            todayKey = uiState.todayKey,
-                            markStyle = uiState.preferences.calendarMarkStyle,
-                            accentColor = animatedAccent,
-                            onSelectHabit = onSelectHabit,
-                            onShiftMonth = onShiftMonth,
-                            modifier = Modifier
-                                .graphicsLayer { alpha = chromeAlpha }
-                                .padding(horizontal = 20.dp),
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-
-                    // Collapsible Habits Customize card (Calendar Day Style + Transparency + Strikeout + Confetti)
-                    item(key = "calendar_style_settings") {
-                        val cardShape = remember { RoundedCornerShape(16.dp) }
-                        val sheenTopAlpha = if (palette.isLight) 0.55f else 0.08f
-                        val sheenBrush = Brush.verticalGradient(
-                            colors = listOf(
-                                palette.glassSheenTop.copy(alpha = sheenTopAlpha * chromeAlpha),
-                                Color.Transparent,
-                            )
-                        )
-                        Column(
+                            .border(
+                                width = if (isClassicUi) 1.dp else 0.75.dp,
+                                color = if (isClassicUi) {
+                                    activePreset.borderColor(isLightMode, isClassicUi = true).copy(alpha = 0.5f * chromeAlpha)
+                                } else {
+                                    palette.glassBorderSubtle.copy(alpha = chromeAlpha)
+                                },
+                                shape = cardShape,
+                            ),
+                    ) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .clip(cardShape)
-                                .background(palette.glassSurface.copy(alpha = palette.glassSurface.alpha * chromeAlpha))
-                                .background(sheenBrush)
-                                .border(
-                                    1.dp,
-                                    palette.glassBorderSubtle.copy(alpha = palette.glassBorderSubtle.alpha * chromeAlpha),
-                                    cardShape,
-                                ),
+                                .graphicsLayer { alpha = chromeAlpha }
+                                .heightIn(min = 58.dp)
+                                .clickable(enabled = !isScrubbingTransparency) {
+                                    showCustomizeCard = !showCustomizeCard
+                                }
+                                .padding(horizontal = GlassSpacing.Lg, vertical = GlassSpacing.Md)
+                                .testTag("habit_calendar_settings_toggle"),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .graphicsLayer { alpha = chromeAlpha }
-                                    .heightIn(min = 58.dp)
-                                    .clickable(enabled = !isScrubbingTransparency) {
-                                        showCustomizeCard = !showCustomizeCard
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                                    .testTag("habit_calendar_settings_toggle"),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            if (isClassicUi) {
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(GlassRadius.Small))
                                         .background(animatedAccent.copy(alpha = 0.16f))
-                                        .border(0.75.dp, animatedAccent.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                                        .border(0.9.dp, animatedAccent.copy(alpha = 0.48f), RoundedCornerShape(GlassRadius.Small)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -481,183 +477,305 @@ fun HabitsScreen(
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 8.dp),
-                                ) {
-                                    Text(
-                                        text = "Customize",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${uiState.preferences.calendarMarkStyle.displayName} • ${uiState.preferences.widgetTransparency}% • ${uiState.preferences.strikeoutStyle.displayName}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = animatedAccent,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                            } else {
                                 Icon(
-                                    painter = painterResource(
-                                        if (showCustomizeCard) R.drawable.ic_ui_expand_less
-                                        else R.drawable.ic_ui_expand_more
-                                    ),
-                                    contentDescription = if (showCustomizeCard) "Collapse habit customize" else "Expand habit customize",
+                                    painter = painterResource(R.drawable.ic_ui_tune),
+                                    contentDescription = null,
                                     tint = palette.textSecondary,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
-
-                            AnimatedVisibility(
-                                visible = showCustomizeCard,
-                                enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                    expandVertically(tween(260, easing = FastOutSlowInEasing)),
-                                exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                                    shrinkVertically(tween(220, easing = FastOutSlowInEasing)),
+                            Spacer(modifier = Modifier.width(GlassSpacing.Md))
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = GlassSpacing.Sm),
                             ) {
+                                Text(
+                                    text = stringResource(R.string.section_customize),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.customize_habits_summary_format,
+                                        uiState.preferences.calendarMarkStyle.displayName,
+                                        uiState.preferences.widgetTransparency,
+                                        uiState.preferences.strikeoutStyle.displayName,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                painter = painterResource(
+                                    if (showCustomizeCard) R.drawable.ic_ui_expand_less
+                                    else R.drawable.ic_ui_expand_more
+                                ),
+                                contentDescription = stringResource(
+                                    if (showCustomizeCard) R.string.customize_collapse_cd
+                                    else R.string.customize_expand_cd
+                                ),
+                                tint = palette.textMuted,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        AnimatedVisibility(
+                            visible = showCustomizeCard,
+                            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                expandVertically(tween(220, easing = FastOutSlowInEasing)),
+                            exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                                shrinkVertically(tween(190, easing = FastOutSlowInEasing)),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 18.dp),
+                            ) {
+                                HorizontalDivider(
+                                    modifier = Modifier
+                                        .graphicsLayer { alpha = chromeAlpha }
+                                        .padding(horizontal = GlassSpacing.Lg),
+                                    color = palette.glassBorderSubtle.copy(alpha = 0.7f),
+                                    thickness = 0.5.dp,
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+
                                 Column(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 18.dp),
+                                        .padding(horizontal = GlassSpacing.Lg)
+                                        .graphicsLayer { alpha = chromeAlpha },
                                 ) {
-                                    // 1. Calendar Day Style (Green / Crossed / Both)
-                                    Column(
-                                        modifier = Modifier
-                                            .padding(horizontal = 16.dp)
-                                            .graphicsLayer { alpha = chromeAlpha },
+                                    CalendarMarkStyleSelector(
+                                        selectedStyle = uiState.preferences.calendarMarkStyle,
+                                        accentColor = animatedAccent,
+                                        onSelectStyle = onSelectCalendarMarkStyle,
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+
+                                Box(modifier = Modifier.padding(horizontal = 6.dp)) {
+                                    WidgetTransparencyControl(
+                                        transparencyPercent = uiState.preferences.widgetTransparency,
+                                        accentColor = animatedAccent,
+                                        isScrubbing = isScrubbingTransparency,
+                                        onScrubStateChanged = { scrubbing, live ->
+                                            isScrubbingTransparency = scrubbing
+                                            scrubPreviewPercent = live
+                                        },
+                                        onSelectTransparency = onSelectTransparency,
+                                        onBoundsYChanged = { centerY ->
+                                            sliderCenterY = centerY
+                                        },
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+
+                                Column(
+                                    modifier = Modifier
+                                        .padding(horizontal = GlassSpacing.Lg)
+                                        .graphicsLayer { alpha = chromeAlpha },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.customize_strikeout_style),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Sm))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(GlassSpacing.Sm),
                                     ) {
-                                        CalendarMarkStyleSelector(
-                                            selectedStyle = uiState.preferences.calendarMarkStyle,
-                                            accentColor = animatedAccent,
-                                            onSelectStyle = onSelectCalendarMarkStyle,
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(14.dp))
-
-                                    // 2. Home Screen Widget Transparency (stays crisp & unshifted during scrub peek)
-                                    Box(modifier = Modifier.padding(horizontal = 6.dp)) {
-                                        WidgetTransparencyControl(
-                                            transparencyPercent = uiState.preferences.widgetTransparency,
-                                            accentColor = animatedAccent,
-                                            isScrubbing = isScrubbingTransparency,
-                                            onScrubStateChanged = { scrubbing, live ->
-                                                isScrubbingTransparency = scrubbing
-                                                scrubPreviewPercent = live
-                                            },
-                                            onSelectTransparency = onSelectTransparency,
-                                            onBoundsYChanged = { centerY ->
-                                                sliderCenterY = centerY
-                                            },
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(14.dp))
-
-                                    Column(
-                                        modifier = Modifier
-                                            .padding(horizontal = 16.dp)
-                                            .graphicsLayer { alpha = chromeAlpha },
-                                    ) {
-                                        // 3. Strikeout Style (Regular / Squiggly / Zig-Zag)
-                                        Text(
-                                            text = stringResource(R.string.customize_strikeout_style),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = palette.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            StrikeoutStyle.entries.forEach { strike ->
-                                                StrikeoutStylePill(
-                                                    strikeStyle = strike,
-                                                    isSelected = strike == uiState.preferences.strikeoutStyle,
-                                                    accentColor = animatedAccent,
-                                                    onClick = { onSelectStrikeoutStyle(strike) },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
+                                        StrikeoutStyle.entries.forEach { strike ->
+                                            StrikeoutStylePill(
+                                                strikeStyle = strike,
+                                                isSelected = strike == uiState.preferences.strikeoutStyle,
+                                                accentColor = animatedAccent,
+                                                onClick = { onSelectStrikeoutStyle(strike) },
+                                                modifier = Modifier.weight(1f),
+                                            )
                                         }
-
-                                        Spacer(modifier = Modifier.height(18.dp))
-
-                                        // 4. Independent Habits Confetti & Cheer toggle
-                                        CustomizeToggleRow(
-                                            iconRes = R.drawable.ic_ui_auto_awesome,
-                                            title = stringResource(R.string.customize_habit_celebration_title),
-                                            subtitle = stringResource(R.string.customize_habit_celebration_subtitle),
-                                            enabled = celebrationEnabled,
-                                            accentColor = animatedAccent,
-                                            badgeTextColor = activePreset.badgeTextColor(isLightMode),
-                                            switchTestTag = "toggle_habit_celebration",
-                                            onToggle = onToggleHabitCelebration,
-                                        )
                                     }
+
+                                    Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+
+                                    CustomizeToggleRow(
+                                        iconRes = R.drawable.ic_ui_auto_awesome,
+                                        title = stringResource(R.string.customize_habit_celebration_title),
+                                        subtitle = stringResource(R.string.customize_habit_celebration_subtitle),
+                                        enabled = celebrationEnabled,
+                                        accentColor = animatedAccent,
+                                        badgeTextColor = activePreset.badgeTextColor(isLightMode),
+                                        switchTestTag = "toggle_habit_celebration",
+                                        onToggle = onToggleHabitCelebration,
+                                    )
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(20.dp))
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(top = GlassSpacing.Xs, bottom = GlassSpacing.Section),
+                ) {
+                    if (isClassicUi) {
+                        // Classic order: Widget preview -> Streak bar -> Calendar -> Customize -> Daily Habits list
+                        item(key = "classic_habit_widget_preview") {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = GlassSpacing.Screen)
+                                    .padding(top = GlassSpacing.Xs)
+                                    .graphicsLayer { alpha = chromeAlpha },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.classic_section_widget_preview),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = animatedAccent,
+                                    modifier = Modifier.padding(bottom = GlassSpacing.Sm),
+                                )
+                                LiveHabitWidgetPreviewCard(
+                                    theme = activePreset,
+                                    widgetTransparency = uiState.preferences.widgetTransparency,
+                                    minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
+                                    expandedCornerStyle = uiState.preferences.expandedCornerStyle,
+                                    strikeoutStyle = uiState.preferences.strikeoutStyle,
+                                    habits = uiState.habits,
+                                    isMinimized = uiState.preferences.isHabitWidgetMinimized,
+                                    celebrationEnabled = celebrationEnabled,
+                                    onToggleMinimized = onToggleHabitWidgetMinimized,
+                                    onToggleHabitToday = handleToggleHabitToday,
+                                    onSelectHabit = { habitId -> onSelectHabit(habitId) },
+                                    onQuickAddClick = onLaunchQuickAddHabitOverlay,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                        }
+
+                        item(key = "classic_habit_streak_bar") {
+                            HabitStreakBarCard(
+                                habits = uiState.habits,
+                                selectedHabitId = uiState.selectedHabitId,
+                                logsByDateKey = uiState.logsByDateKey,
+                                todayKey = uiState.todayKey,
+                                accentColor = animatedAccent,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = chromeAlpha }
+                                    .padding(horizontal = GlassSpacing.Screen),
+                            )
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                        }
+
+                        item(key = "classic_habit_calendar") {
+                            HabitCalendarCard(
+                                habits = uiState.habits,
+                                selectedHabitId = uiState.selectedHabitId,
+                                logsByDateKey = uiState.logsByDateKey,
+                                displayedYear = uiState.displayedYear,
+                                displayedMonth = uiState.displayedMonth,
+                                todayKey = uiState.todayKey,
+                                markStyle = uiState.preferences.calendarMarkStyle,
+                                accentColor = animatedAccent,
+                                onSelectHabit = onSelectHabit,
+                                onShiftMonth = onShiftMonth,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = chromeAlpha }
+                                    .padding(horizontal = GlassSpacing.Screen),
+                            )
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                        }
+
+                        item(key = "classic_calendar_style_settings") {
+                            habitCustomizeCard()
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                        }
                     }
 
+                    // Daily Habits list header & items
                     item(key = "habits_list_header") {
                         Text(
-                            text = "DAILY HABITS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
+                            text = stringResource(
+                                if (isClassicUi) R.string.classic_section_daily_habits
+                                else R.string.section_today
+                            ),
+                            style = if (isClassicUi) {
+                                MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+                            } else {
+                                MaterialTheme.typography.titleSmall
+                            },
+                            color = if (isClassicUi) animatedAccent else palette.textSecondary,
                             modifier = Modifier
                                 .graphicsLayer { alpha = chromeAlpha }
-                                .padding(horizontal = 22.dp, vertical = 4.dp),
+                                .padding(horizontal = GlassSpacing.Screen, vertical = GlassSpacing.Xs),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(GlassSpacing.Xs))
                     }
 
                     if (uiState.isLoaded && uiState.habits.isEmpty()) {
                         item(key = "habits_empty_state") {
+                            val emptyShape = RoundedCornerShape(GlassRadius.Medium)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer { alpha = chromeAlpha }
-                                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(palette.glassSurface)
-                                    .border(1.dp, palette.glassBorderSubtle, RoundedCornerShape(22.dp))
-                                    .padding(vertical = 28.dp, horizontal = 24.dp),
+                                    .padding(horizontal = GlassSpacing.Screen, vertical = if (isClassicUi) 8.dp else 24.dp)
+                                    .then(
+                                        if (isClassicUi) {
+                                            Modifier
+                                                .clip(emptyShape)
+                                                .background(palette.glassSurface)
+                                                .border(1.dp, activePreset.borderColor(isLightMode, isClassicUi = true).copy(alpha = 0.42f), emptyShape)
+                                                .padding(vertical = 24.dp, horizontal = 16.dp)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(activePreset.accentGlowColor(isLightMode)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_ui_repeat),
-                                        contentDescription = null,
-                                        tint = animatedAccent,
-                                        modifier = Modifier.size(24.dp),
-                                    )
+                                if (isClassicUi) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(animatedAccent.copy(alpha = 0.16f))
+                                            .border(1.dp, animatedAccent.copy(alpha = 0.55f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_ui_repeat),
+                                            contentDescription = null,
+                                            tint = animatedAccent,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
                                 }
-                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = "No daily habits yet",
+                                    text = stringResource(R.string.habits_empty_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.textPrimary,
+                                    textAlign = TextAlign.Center,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Add a habit below, check it off every day, and pin the separate Habits widget to your home screen.",
+                                    text = stringResource(R.string.habits_empty_body),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.textSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(max = 280.dp),
                                 )
                             }
                         }
@@ -670,7 +788,7 @@ fun HabitsScreen(
                                 item = item,
                                 isSelected = uiState.selectedHabitId == item.habit.id,
                                 accentColor = animatedAccent,
-                                doneGreen = doneGreen,
+                                doneColor = doneColor,
                                 strikeoutStyle = uiState.preferences.strikeoutStyle,
                                 celebrationEnabled = celebrationEnabled,
                                 onToggleToday = { handleToggleHabitToday(item.habit.id) },
@@ -684,27 +802,98 @@ fun HabitsScreen(
                                 modifier = Modifier
                                     .graphicsLayer { alpha = chromeAlpha }
                                     .animateItem(
-                                        fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        fadeInSpec = tween(180),
                                         placementSpec = spring(
-                                            dampingRatio = 0.85f,
+                                            dampingRatio = 0.88f,
                                             stiffness = Spring.StiffnessMediumLow,
                                         ),
-                                        fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        fadeOutSpec = tween(140),
                                     )
-                                    .padding(horizontal = 20.dp, vertical = 5.dp),
+                                    .padding(horizontal = GlassSpacing.Screen, vertical = GlassSpacing.Xs),
                             )
+                        }
+                    }
+
+                    if (!isClassicUi) {
+                        // Quiet Premium: analytics, widget preview, and customize below today's habits
+                        item(key = "habit_streak_bar") {
+                            Spacer(modifier = Modifier.height(GlassSpacing.Section))
+                            HabitStreakBarCard(
+                                habits = uiState.habits,
+                                selectedHabitId = uiState.selectedHabitId,
+                                logsByDateKey = uiState.logsByDateKey,
+                                todayKey = uiState.todayKey,
+                                accentColor = animatedAccent,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = chromeAlpha }
+                                    .padding(horizontal = GlassSpacing.Screen),
+                            )
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                        }
+
+                        item(key = "habit_calendar") {
+                            HabitCalendarCard(
+                                habits = uiState.habits,
+                                selectedHabitId = uiState.selectedHabitId,
+                                logsByDateKey = uiState.logsByDateKey,
+                                displayedYear = uiState.displayedYear,
+                                displayedMonth = uiState.displayedMonth,
+                                todayKey = uiState.todayKey,
+                                markStyle = uiState.preferences.calendarMarkStyle,
+                                accentColor = animatedAccent,
+                                onSelectHabit = onSelectHabit,
+                                onShiftMonth = onShiftMonth,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = chromeAlpha }
+                                    .padding(horizontal = GlassSpacing.Screen),
+                            )
+                        }
+
+                        item(key = "habit_widget_preview") {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = GlassSpacing.Screen)
+                                    .padding(top = GlassSpacing.Section)
+                                    .graphicsLayer { alpha = chromeAlpha },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.section_home_widget),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(bottom = GlassSpacing.Md),
+                                )
+                                LiveHabitWidgetPreviewCard(
+                                    theme = activePreset,
+                                    widgetTransparency = uiState.preferences.widgetTransparency,
+                                    minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
+                                    expandedCornerStyle = uiState.preferences.expandedCornerStyle,
+                                    strikeoutStyle = uiState.preferences.strikeoutStyle,
+                                    habits = uiState.habits,
+                                    isMinimized = uiState.preferences.isHabitWidgetMinimized,
+                                    celebrationEnabled = celebrationEnabled,
+                                    onToggleMinimized = onToggleHabitWidgetMinimized,
+                                    onToggleHabitToday = handleToggleHabitToday,
+                                    onSelectHabit = { habitId -> onSelectHabit(habitId) },
+                                    onQuickAddClick = onLaunchQuickAddHabitOverlay,
+                                )
+                            }
+                        }
+
+                        item(key = "calendar_style_settings") {
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                            habitCustomizeCard()
                         }
                     }
                 }
 
-                // Bottom Inline Quick-Add Habit Dock
+                // 6. Floating frosted quick-add habit dock
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer { alpha = chromeAlpha }
                         .background(palette.canvasBackground)
                         .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(horizontal = GlassSpacing.Screen, vertical = 10.dp),
                 ) {
                     FloatingQuickAddHabitDock(
                         text = draftHabit,
@@ -732,7 +921,7 @@ fun HabitsScreen(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = GlassSpacing.Screen, vertical = 14.dp),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -741,14 +930,17 @@ fun HabitsScreen(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(palette.dockBackground.copy(alpha = 0.88f))
-                            .border(0.85.dp, activePreset.borderColor(isLightMode), CircleShape)
+                            .background(palette.dockBackground.copy(alpha = 0.9f))
+                            .border(0.75.dp, palette.glassBorderSubtle, CircleShape)
                             .padding(horizontal = 12.dp, vertical = 5.dp),
                     ) {
                         Text(
-                            text = "${stringResource(R.string.transparency_peek_badge)} • $scrubPreviewPercent%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = animatedAccent,
+                            text = "${stringResource(R.string.transparency_peek_badge)} · $scrubPreviewPercent%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = palette.textPrimary,
                             maxLines = 1,
                         )
                     }
@@ -828,6 +1020,7 @@ fun HabitsScreen(
                 AlertDialog(
                     onDismissRequest = { deleteConfirmHabit = null },
                     containerColor = palette.surface,
+                    shape = RoundedCornerShape(GlassRadius.Large),
                     title = {
                         Text(
                             text = stringResource(R.string.habit_delete_dialog_title),
@@ -877,7 +1070,7 @@ private fun HabitItemCard(
     item: HabitItemUi,
     isSelected: Boolean,
     accentColor: Color,
-    doneGreen: Color,
+    doneColor: Color,
     strikeoutStyle: StrikeoutStyle,
     celebrationEnabled: Boolean,
     onToggleToday: () -> Unit,
@@ -889,13 +1082,13 @@ private fun HabitItemCard(
 ) {
     val context = LocalContext.current
     val palette = MaterialTheme.glass
-    val cardShape = remember { RoundedCornerShape(18.dp) }
+    val cardShape = remember { RoundedCornerShape(GlassRadius.Medium) }
     val borderColor by animateColorAsState(
         targetValue = when {
-            isSelected -> accentColor
-            item.isDoneToday -> doneGreen.copy(alpha = 0.55f)
+            isSelected -> accentColor.copy(alpha = 0.65f)
             else -> palette.glassBorderSubtle
         },
+        animationSpec = tween(160),
         label = "habit_card_border",
     )
     val hasActiveReminder = item.habit.reminderEnabled &&
@@ -917,10 +1110,25 @@ private fun HabitItemCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(palette.glassSurface)
-            .border(if (isSelected) 1.4.dp else 1.dp, borderColor, cardShape)
+            .background(
+                if (palette.isClassicUi) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.glassSheenTop.copy(alpha = if (palette.isLight) 0.45f else 0.12f),
+                            palette.glassSurface,
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(colors = listOf(palette.surface, palette.surface))
+                }
+            )
+            .border(
+                width = if (palette.isClassicUi) 1.dp else 0.75.dp,
+                color = if (palette.isClassicUi && isSelected) accentColor.copy(alpha = 0.75f) else borderColor,
+                shape = cardShape,
+            )
             .clickable(onClick = onSelect)
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
             .testTag("habit_item_${item.habit.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -934,12 +1142,10 @@ private fun HabitItemCard(
         ) {
             AnimatedGlassCheckbox(
                 checked = item.isDoneToday,
-                accentColor = doneGreen,
+                accentColor = doneColor,
                 celebrationEnabled = celebrationEnabled,
             )
         }
-
-        Spacer(modifier = Modifier.width(6.dp))
 
         Column(
             modifier = Modifier
@@ -960,39 +1166,31 @@ private fun HabitItemCard(
                         fontWeight = if (item.isDoneToday) FontWeight.Normal else FontWeight.Medium,
                     ),
                     color = if (item.isDoneToday) palette.textMuted else palette.textPrimary,
-                    strikeColor = doneGreen,
+                    strikeColor = doneColor,
                     celebrationEnabled = celebrationEnabled,
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_ui_flame),
-                        contentDescription = null,
-                        tint = if (item.currentStreak > 0) doneGreen else palette.textMuted,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = if (item.currentStreak > 0) "${item.currentStreak}d streak" else "No streak",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (item.currentStreak > 0) FontWeight.SemiBold else FontWeight.Normal,
-                        ),
-                        color = if (item.currentStreak > 0) doneGreen else palette.textMuted,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                Text(
+                    text = if (item.currentStreak > 0) {
+                        stringResource(R.string.habit_streak_days, item.currentStreak)
+                    } else {
+                        stringResource(R.string.habit_no_streak)
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (item.currentStreak > 0) doneColor else palette.textMuted,
+                    maxLines = 1,
+                    softWrap = false,
+                )
 
-                // Tappable daily reminder chip (compact visual pill inside accessible touch target)
-                val pillShape = remember { RoundedCornerShape(8.dp) }
+                // Quiet inline reminder button (no boxed pill clutter)
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -1002,18 +1200,12 @@ private fun HabitItemCard(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(pillShape)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(
-                                if (reminderLabel != null) accentColor.copy(alpha = 0.16f)
-                                else palette.pillBackground
+                                if (reminderLabel != null) accentColor.copy(alpha = 0.12f)
+                                else Color.Transparent
                             )
-                            .border(
-                                width = 0.75.dp,
-                                color = if (reminderLabel != null) accentColor.copy(alpha = 0.45f)
-                                else palette.glassBorderSubtle,
-                                shape = pillShape,
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .padding(horizontal = if (reminderLabel != null) 6.dp else 0.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -1026,7 +1218,8 @@ private fun HabitItemCard(
                         Text(
                             text = reminderLabel ?: stringResource(R.string.habit_reminder_add),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (reminderLabel != null) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (reminderLabel != null) FontWeight.Medium else FontWeight.Normal,
+                                fontFeatureSettings = "tnum",
                             ),
                             color = if (reminderLabel != null) accentColor else palette.textMuted,
                             maxLines = 1,
@@ -1037,7 +1230,7 @@ private fun HabitItemCard(
 
                 if (isSelected) {
                     Text(
-                        text = "• Calendar",
+                        text = stringResource(R.string.habit_calendar_active),
                         style = MaterialTheme.typography.labelSmall,
                         color = accentColor,
                         maxLines = 1,
@@ -1057,7 +1250,7 @@ private fun HabitItemCard(
                 painter = painterResource(R.drawable.ic_ui_edit),
                 contentDescription = stringResource(R.string.cd_edit_habit),
                 tint = palette.textSecondary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
         IconButton(
@@ -1070,7 +1263,7 @@ private fun HabitItemCard(
                 painter = painterResource(R.drawable.ic_ui_close),
                 contentDescription = stringResource(R.string.cd_delete_habit),
                 tint = palette.textMuted,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -1087,34 +1280,23 @@ private fun FloatingQuickAddHabitDock(
     val palette = MaterialTheme.glass
     val animatedAccent by animateColorAsState(
         targetValue = activePreset.accentColor(palette.isLight),
+        animationSpec = tween(180),
         label = "habit_dock_accent",
     )
-    val animatedBorder by animateColorAsState(
-        targetValue = activePreset.borderColor(palette.isLight),
-        label = "habit_dock_border",
-    )
-    val dockShape = remember { RoundedCornerShape(22.dp) }
+    val dockShape = remember { RoundedCornerShape(GlassRadius.Large) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = palette.dockBackground,
         shape = dockShape,
-        tonalElevation = 6.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.2.dp, animatedBorder, dockShape)
-                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                .border(0.75.dp, palette.glassBorderSubtle, dockShape)
+                .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_ui_repeat),
-                contentDescription = null,
-                tint = animatedAccent,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -1152,10 +1334,8 @@ private fun FloatingQuickAddHabitDock(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        if (canSubmit) animatedAccent else animatedAccent.copy(alpha = 0.2f)
-                    )
+                    .clip(RoundedCornerShape(GlassRadius.Medium))
+                    .background(if (canSubmit) animatedAccent else palette.surfaceVariant)
                     .clickable(enabled = canSubmit, onClick = onSubmit)
                     .testTag("habit_add_submit_button"),
                 contentAlignment = Alignment.Center,
@@ -1164,7 +1344,7 @@ private fun FloatingQuickAddHabitDock(
                     painter = painterResource(R.drawable.ic_ui_add),
                     contentDescription = stringResource(R.string.cd_add_habit),
                     tint = if (canSubmit) activePreset.badgeTextColor(palette.isLight) else palette.textMuted,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }

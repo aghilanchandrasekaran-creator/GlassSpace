@@ -902,4 +902,27 @@ class ExampleRobolectricTest {
         store.setReminderRingtoneUri(null)
         assertEquals(null, store.getPreferencesOnce().reminderRingtoneUri)
     }
+
+    @Test
+    fun `classic ui preference defaults to false, persists across store, and syncs widgets`() = runTest {
+        assertFalse(repository.getPreferencesOnce().useClassicUi)
+
+        repository.setUseClassicUi(true)
+        assertTrue(repository.getPreferencesOnce().useClassicUi)
+        assertEquals(1, syncCount)
+
+        val freshStore = WidgetPreferencesStore(context)
+        assertTrue(freshStore.getPreferencesOnce().useClassicUi)
+
+        var habitSyncs = 0
+        val habitRepository = HabitRepository(
+            appContext = context,
+            habitDao = database.habitDao(),
+            preferencesStore = freshStore,
+            onHabitWidgetSyncRequested = { habitSyncs++ },
+        )
+        habitRepository.setUseClassicUi(false)
+        assertFalse(repository.getPreferencesOnce().useClassicUi)
+        assertEquals(1, habitSyncs)
+    }
 }

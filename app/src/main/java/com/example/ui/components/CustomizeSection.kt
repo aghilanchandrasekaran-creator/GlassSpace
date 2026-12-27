@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,6 +48,7 @@ import com.example.R
 import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.WidgetCornerStyle
+import com.example.ui.theme.GlassRadius
 import com.example.ui.theme.glass
 
 @Composable
@@ -82,36 +83,49 @@ fun CustomizeSectionCard(
 
     val animatedAccent by animateColorAsState(
         targetValue = selectedTheme.accentColor(isLightMode),
+        animationSpec = tween(180),
         label = "customize_accent",
     )
-    val cardShape = remember { RoundedCornerShape(16.dp) }
-    val sheenTopAlpha = if (palette.isLight) 0.55f else 0.08f
-    val sheenBrush = Brush.verticalGradient(
-        colors = listOf(
-            palette.glassSheenTop.copy(alpha = sheenTopAlpha * chromeAlpha),
-            Color.Transparent,
-        )
-    )
+    val cardShape = remember { RoundedCornerShape(GlassRadius.Medium) }
+    val modeName = stringResource(if (isLightMode) R.string.customize_mode_light else R.string.customize_mode_dark)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .clip(cardShape)
-            .background(palette.glassSurface.copy(alpha = palette.glassSurface.alpha * chromeAlpha))
-            .background(sheenBrush)
+            .background(
+                if (palette.isClassicUi) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.glassSheenTop.copy(alpha = (if (palette.isLight) 0.5f else 0.14f) * chromeAlpha),
+                            palette.glassSurface.copy(alpha = chromeAlpha),
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.surface.copy(alpha = chromeAlpha),
+                            palette.surface.copy(alpha = chromeAlpha),
+                        )
+                    )
+                }
+            )
             .border(
-                1.dp,
-                palette.glassBorderSubtle.copy(alpha = palette.glassBorderSubtle.alpha * chromeAlpha),
-                cardShape,
+                width = if (palette.isClassicUi) 1.dp else 0.75.dp,
+                color = if (palette.isClassicUi) {
+                    selectedTheme.borderColor(isLightMode, isClassicUi = true).copy(alpha = 0.5f * chromeAlpha)
+                } else {
+                    palette.glassBorderSubtle.copy(alpha = palette.glassBorderSubtle.alpha * chromeAlpha)
+                },
+                shape = cardShape,
             ),
     ) {
-        // Minimized rectangular box header (tap to expand/collapse)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { alpha = chromeAlpha }
-                .heightIn(min = 58.dp)
+                .heightIn(min = 60.dp)
                 .clickable(enabled = !isScrubbingTransparency) { isExpanded = !isExpanded }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("customize_section_toggle"),
@@ -119,16 +133,28 @@ fun CustomizeSectionCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(animatedAccent.copy(alpha = 0.16f))
-                    .border(0.75.dp, animatedAccent.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(GlassRadius.Small))
+                    .background(
+                        if (palette.isClassicUi) animatedAccent.copy(alpha = 0.16f) else palette.pillBackground
+                    )
+                    .then(
+                        if (palette.isClassicUi) {
+                            Modifier.border(
+                                0.9.dp,
+                                animatedAccent.copy(alpha = 0.48f),
+                                RoundedCornerShape(GlassRadius.Small),
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_ui_tune),
                     contentDescription = null,
-                    tint = animatedAccent,
+                    tint = if (palette.isClassicUi) animatedAccent else palette.textSecondary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -139,16 +165,21 @@ fun CustomizeSectionCard(
                     .padding(end = 8.dp),
             ) {
                 Text(
-                    text = "Customize",
+                    text = stringResource(R.string.section_customize),
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${if (isLightMode) "Light" else "Dark"} • ${selectedTheme.displayName} • ${widgetTransparency}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = animatedAccent,
+                    text = stringResource(
+                        R.string.customize_summary_format,
+                        modeName,
+                        selectedTheme.displayName,
+                        widgetTransparency,
+                    ),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -157,25 +188,33 @@ fun CustomizeSectionCard(
                 painter = painterResource(
                     if (isExpanded) R.drawable.ic_ui_expand_less else R.drawable.ic_ui_expand_more
                 ),
-                contentDescription = if (isExpanded) "Collapse customize" else "Expand customize",
-                tint = palette.textSecondary,
-                modifier = Modifier.size(22.dp),
+                contentDescription = stringResource(
+                    if (isExpanded) R.string.customize_collapse_cd else R.string.customize_expand_cd
+                ),
+                tint = palette.textMuted,
+                modifier = Modifier.size(20.dp),
             )
         }
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                expandVertically(tween(260, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                shrinkVertically(tween(220, easing = FastOutSlowInEasing)),
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                expandVertically(tween(220, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 18.dp),
+                    .padding(bottom = 16.dp),
             ) {
-                // 0. Appearance Mode (Dark / Light)
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = palette.glassBorderSubtle.copy(alpha = palette.glassBorderSubtle.alpha * chromeAlpha),
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
                 Column(
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
@@ -190,7 +229,6 @@ fun CustomizeSectionCard(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // 1. Color Theme (app icon updates cleanly on app exit)
                 Column(modifier = Modifier.graphicsLayer { alpha = chromeAlpha }) {
                     Row(
                         modifier = Modifier
@@ -209,14 +247,14 @@ fun CustomizeSectionCard(
                                 .padding(end = 8.dp),
                         )
                         Text(
-                            text = "Icon color syncs",
+                            text = stringResource(R.string.customize_icon_syncs),
                             style = MaterialTheme.typography.labelSmall,
-                            color = animatedAccent,
+                            color = palette.textMuted,
                             maxLines = 1,
                             softWrap = false,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     ThemePresetStrip(
                         selectedTheme = selectedTheme,
                         onSelectTheme = onSelectTheme,
@@ -226,7 +264,6 @@ fun CustomizeSectionCard(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // 2. Home Screen Widget Transparency (stays crisp & unshifted during scrub peek)
                 Box(modifier = Modifier.padding(horizontal = 6.dp)) {
                     WidgetTransparencyControl(
                         transparencyPercent = widgetTransparency,
@@ -245,7 +282,6 @@ fun CustomizeSectionCard(
                         .padding(horizontal = 16.dp)
                         .graphicsLayer { alpha = chromeAlpha },
                 ) {
-                    // 3. Edge Sharpness (label above full-width 50/50 segmented bar)
                     Text(
                         text = stringResource(R.string.customize_edge_sharpness),
                         style = MaterialTheme.typography.labelLarge,
@@ -257,14 +293,13 @@ fun CustomizeSectionCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(palette.pillBackground)
-                            .border(0.75.dp, palette.glassBorderSubtle, RoundedCornerShape(12.dp))
-                            .padding(3.dp),
+                            .clip(RoundedCornerShape(GlassRadius.Small))
+                            .background(palette.surfaceVariant)
+                            .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         CornerTargetTab(
-                            label = "Minimized",
+                            label = stringResource(R.string.customize_minimized),
                             selected = editingMinimizedCorners,
                             accentColor = animatedAccent,
                             onClick = { editingMinimizedCorners = true },
@@ -273,7 +308,7 @@ fun CustomizeSectionCard(
                                 .testTag("corner_target_minimized"),
                         )
                         CornerTargetTab(
-                            label = "Maximized",
+                            label = stringResource(R.string.customize_maximized),
                             selected = !editingMinimizedCorners,
                             accentColor = animatedAccent,
                             onClick = { editingMinimizedCorners = false },
@@ -291,7 +326,7 @@ fun CustomizeSectionCard(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         WidgetCornerStyle.entries.forEach { corner ->
                             CornerStylePill(
@@ -312,7 +347,6 @@ fun CustomizeSectionCard(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // 4. Strikeout Style (Regular / Squiggly / Zig-Zag)
                     Text(
                         text = stringResource(R.string.customize_strikeout_style),
                         style = MaterialTheme.typography.labelLarge,
@@ -320,7 +354,7 @@ fun CustomizeSectionCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -336,11 +370,12 @@ fun CustomizeSectionCard(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = palette.glassBorderSubtle)
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     val badgeText = selectedTheme.badgeTextColor(isLightMode)
 
-                    // 5. Completion Sound (with mute option)
                     CustomizeToggleRow(
                         iconRes = if (completionSoundEnabled) {
                             R.drawable.ic_ui_volume_up
@@ -359,9 +394,6 @@ fun CustomizeSectionCard(
                         onToggle = onToggleCompletionSound,
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // 6. Strikeout Vibration (independent tactile toggle)
                     CustomizeToggleRow(
                         iconRes = R.drawable.ic_ui_vibration,
                         title = stringResource(R.string.customize_vibration_title),
@@ -373,9 +405,6 @@ fun CustomizeSectionCard(
                         onToggle = onToggleStrikeoutVibration,
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // 7. Completion Celebration (confetti & motivational win note)
                     CustomizeToggleRow(
                         iconRes = R.drawable.ic_ui_auto_awesome,
                         title = stringResource(R.string.customize_celebration_title),

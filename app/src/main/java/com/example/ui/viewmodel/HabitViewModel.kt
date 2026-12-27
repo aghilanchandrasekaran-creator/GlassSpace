@@ -237,4 +237,10 @@ class HabitViewModel(application: Application) : AndroidViewModel(application) {
             repository.toggleHabitWidgetMinimized()
         }
     }
+
+    fun setUseClassicUi(useClassic: Boolean) {
+        viewModelScope.launch {
+            repository.setUseClassicUi(useClassic)
+        }
+    }
 }

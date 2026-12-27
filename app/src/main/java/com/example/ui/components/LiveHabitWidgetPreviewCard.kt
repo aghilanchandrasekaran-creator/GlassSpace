@@ -44,6 +44,8 @@ import com.example.R
 import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.WidgetCornerStyle
+import com.example.ui.theme.GlassRadius
+import com.example.ui.theme.GlassSpacing
 import com.example.ui.theme.glass
 import com.example.ui.viewmodel.HabitItemUi
 
@@ -64,16 +66,16 @@ fun LiveHabitWidgetPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val doneGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF4ADE80)
+    val doneColor = palette.success
     val activeCorner = if (isMinimized) minimizedCornerStyle else expandedCornerStyle
     val outerCornerDp by animateDpAsState(
         targetValue = activeCorner.outerCornerDp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "habit_preview_outer_corner",
     )
     val innerCornerDp by animateDpAsState(
         targetValue = activeCorner.innerCornerDp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "habit_preview_inner_corner",
     )
 
@@ -84,7 +86,7 @@ fun LiveHabitWidgetPreviewCard(
         label = "habit_preview_fill_alpha",
     )
     val animatedBorder by animateColorAsState(
-        targetValue = theme.borderColor(palette.isLight),
+        targetValue = theme.borderColor(palette.isLight, isClassicUi = palette.isClassicUi),
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "habit_preview_border",
     )
@@ -93,25 +95,18 @@ fun LiveHabitWidgetPreviewCard(
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "habit_preview_accent",
     )
-    val animatedFill = theme.glassFillColor(palette.isLight).copy(alpha = animatedFillAlpha)
+    val animatedFill = theme.glassFillColor(palette.isLight, isClassicUi = palette.isClassicUi)
+        .copy(alpha = animatedFillAlpha)
+    val frameBorderWidth = if (palette.isClassicUi) 1.4.dp else 0.85.dp
 
     val doneTodayCount = remember(habits) { habits.count { it.isDoneToday } }
     val shape = RoundedCornerShape(outerCornerDp)
     val innerShape = RoundedCornerShape(innerCornerDp)
 
-    val surfaceSheenBrush = remember(animatedAccent) {
-        Brush.verticalGradient(
-            colors = listOf(
-                animatedAccent.copy(alpha = 0.13f),
-                Color.Transparent,
-            )
-        )
-    }
-
     if (isMinimized) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(GlassSpacing.Sm),
         ) {
             if (habits.isEmpty()) {
                 Row(
@@ -119,35 +114,37 @@ fun LiveHabitWidgetPreviewCard(
                         .fillMaxWidth()
                         .clip(shape)
                         .background(animatedFill)
-                        .background(surfaceSheenBrush)
-                        .border(width = 1.4.dp, color = animatedBorder, shape = shape)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .border(width = frameBorderWidth, color = animatedBorder, shape = shape)
+                        .padding(horizontal = GlassSpacing.Lg, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(4.dp)
-                            .height(24.dp)
+                            .width(3.dp)
+                            .height(22.dp)
                             .clip(CircleShape)
                             .background(animatedAccent),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(GlassSpacing.Md))
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp),
+                            .padding(end = GlassSpacing.Sm),
                     ) {
                         Text(
-                            text = "No habits yet",
+                            text = stringResource(R.string.preview_no_habits),
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "TAP + TO CREATE",
+                            text = stringResource(
+                                if (palette.isClassicUi) R.string.classic_preview_tap_plus_create
+                                else R.string.preview_tap_plus_create
+                            ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = animatedAccent,
+                            color = if (palette.isClassicUi) animatedAccent else palette.textSecondary,
                             maxLines = 1,
                         )
                     }
@@ -166,48 +163,49 @@ fun LiveHabitWidgetPreviewCard(
                                 .fillMaxWidth()
                                 .clip(shape)
                                 .background(animatedFill)
-                                .background(surfaceSheenBrush)
-                                .border(width = 1.4.dp, color = animatedBorder, shape = shape)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .border(width = frameBorderWidth, color = animatedBorder, shape = shape)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .clickable { onToggleHabitToday(item.habit.id) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AnimatedGlassCheckbox(
                                     checked = item.isDoneToday,
-                                    accentColor = doneGreen,
+                                    accentColor = doneColor,
                                     celebrationEnabled = celebrationEnabled,
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable { onSelectHabit(item.habit.id) }
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(start = 2.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    .padding(end = 6.dp, top = 8.dp, bottom = 8.dp),
                             ) {
                                 StrikeoutTaskTitle(
                                     text = item.habit.title,
                                     isCompleted = item.isDoneToday,
                                     strikeoutStyle = strikeoutStyle,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = if (item.isDoneToday) palette.textMuted else palette.textPrimary,
-                                    strikeColor = doneGreen,
+                                    strikeColor = doneColor,
                                     celebrationEnabled = celebrationEnabled,
                                 )
                             }
                             if (item.currentStreak > 0) {
                                 Text(
                                     text = "${item.currentStreak}d",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (item.isDoneToday) doneGreen else animatedAccent,
-                                    modifier = Modifier.padding(end = 6.dp),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = if (item.isDoneToday) doneColor else palette.textSecondary,
+                                    modifier = Modifier.padding(end = 8.dp),
                                 )
                             }
                             if (index == 0) {
@@ -223,10 +221,10 @@ fun LiveHabitWidgetPreviewCard(
                 }
                 if (habits.size > 3) {
                     Text(
-                        text = "+${habits.size - 3} more stacked bars on home screen",
+                        text = stringResource(R.string.preview_more_stacked, habits.size - 3),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
-                        modifier = Modifier.padding(start = 10.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
@@ -238,10 +236,20 @@ fun LiveHabitWidgetPreviewCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(animatedFill)
-            .background(surfaceSheenBrush)
-            .border(width = 1.4.dp, color = animatedBorder, shape = shape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(
+                if (palette.isClassicUi) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.glassSheenTop.copy(alpha = (if (palette.isLight) 0.45f else 0.14f) * animatedFillAlpha),
+                            animatedFill,
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(colors = listOf(animatedFill, animatedFill))
+                }
+            )
+            .border(width = frameBorderWidth, color = animatedBorder, shape = shape)
+            .padding(horizontal = GlassSpacing.Lg, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -250,16 +258,18 @@ fun LiveHabitWidgetPreviewCard(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .height(48.dp)
                     .clip(innerShape)
                     .background(palette.pillBackground)
-                    .border(
-                        width = 0.75.dp,
-                        color = animatedBorder.copy(alpha = 0.55f),
-                        shape = innerShape,
+                    .then(
+                        if (palette.isClassicUi) {
+                            Modifier.border(0.85.dp, palette.pillBorder, innerShape)
+                        } else {
+                            Modifier
+                        }
                     )
                     .clickable(onClick = onQuickAddClick)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 14.dp)
                     .testTag("habit_preview_quick_add_button"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -271,7 +281,7 @@ fun LiveHabitWidgetPreviewCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "New habit…",
+                    text = stringResource(R.string.widget_add_habit_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -281,20 +291,32 @@ fun LiveHabitWidgetPreviewCard(
                 if (habits.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "$doneTodayCount/${habits.size} TODAY",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (doneTodayCount == habits.size) doneGreen else animatedAccent,
+                        text = stringResource(
+                            if (palette.isClassicUi) R.string.classic_preview_today_ratio
+                            else R.string.preview_today_ratio,
+                            doneTodayCount,
+                            habits.size,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = when {
+                            doneTodayCount == habits.size -> doneColor
+                            palette.isClassicUi -> animatedAccent
+                            else -> palette.textSecondary
+                        },
                         maxLines = 1,
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(GlassRadius.Small))
                     .clickable(onClick = onToggleMinimized)
                     .testTag("habit_preview_minimize_toggle"),
                 contentAlignment = Alignment.Center,
@@ -302,43 +324,33 @@ fun LiveHabitWidgetPreviewCard(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(palette.pillBackground)
-                        .border(
-                            width = 0.85.dp,
-                            color = palette.pillBorder,
-                            shape = RoundedCornerShape(11.dp),
-                        ),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.pillBackground),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_ui_expand_less),
                         contentDescription = stringResource(R.string.cd_minimize_widget),
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(19.dp),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
         }
 
-        Column(modifier = Modifier.padding(top = 12.dp)) {
+        Column(modifier = Modifier.padding(top = GlassSpacing.Md)) {
             if (habits.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(innerShape)
                         .background(palette.pillBackground)
-                        .border(
-                            width = 0.85.dp,
-                            color = palette.pillBorder,
-                            shape = innerShape,
-                        )
                         .clickable(onClick = onQuickAddClick)
-                        .padding(vertical = 18.dp, horizontal = 16.dp),
+                        .padding(vertical = 18.dp, horizontal = GlassSpacing.Lg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Tap above to create your first daily habit widget row",
+                        text = stringResource(R.string.preview_empty_habits_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary,
                         maxLines = 2,
@@ -346,7 +358,7 @@ fun LiveHabitWidgetPreviewCard(
                     )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     habits.take(3).forEach { item ->
                         key(item.habit.id) {
                             Row(
@@ -354,24 +366,26 @@ fun LiveHabitWidgetPreviewCard(
                                     .fillMaxWidth()
                                     .clip(innerShape)
                                     .background(palette.pillBackground)
-                                    .border(
-                                        width = 0.85.dp,
-                                        color = palette.pillBorder,
-                                        shape = innerShape,
+                                    .then(
+                                        if (palette.isClassicUi) {
+                                            Modifier.border(0.75.dp, palette.pillBorder, innerShape)
+                                        } else {
+                                            Modifier
+                                        }
                                     )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
                                         .clickable { onToggleHabitToday(item.habit.id) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     AnimatedGlassCheckbox(
                                         checked = item.isDoneToday,
-                                        accentColor = doneGreen,
+                                        accentColor = doneColor,
                                         celebrationEnabled = celebrationEnabled,
                                     )
                                 }
@@ -380,7 +394,7 @@ fun LiveHabitWidgetPreviewCard(
                                         .weight(1f)
                                         .clickable { onSelectHabit(item.habit.id) }
                                         .horizontalScroll(rememberScrollState())
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        .padding(vertical = 10.dp, horizontal = 2.dp),
                                 ) {
                                     StrikeoutTaskTitle(
                                         text = item.habit.title,
@@ -388,16 +402,19 @@ fun LiveHabitWidgetPreviewCard(
                                         strikeoutStyle = strikeoutStyle,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = if (item.isDoneToday) palette.textMuted else palette.textPrimary,
-                                        strikeColor = doneGreen,
+                                        strikeColor = doneColor,
                                         celebrationEnabled = celebrationEnabled,
                                     )
                                 }
                                 if (item.currentStreak > 0) {
                                     Text(
                                         text = "${item.currentStreak}d",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (item.isDoneToday) doneGreen else animatedAccent,
-                                        modifier = Modifier.padding(end = 10.dp),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = if (item.isDoneToday) doneColor else palette.textSecondary,
+                                        modifier = Modifier.padding(end = 12.dp),
                                     )
                                 }
                             }
@@ -405,7 +422,7 @@ fun LiveHabitWidgetPreviewCard(
                     }
                     if (habits.size > 3) {
                         Text(
-                            text = "+${habits.size - 3} more scrollable on home screen",
+                            text = stringResource(R.string.preview_more_scrollable, habits.size - 3),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted,
                             modifier = Modifier.padding(start = 6.dp, top = 2.dp),
@@ -428,8 +445,8 @@ private fun HabitPreviewActionButtons(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(GlassRadius.Small))
                 .clickable(onClick = onToggleMinimized)
                 .testTag("habit_preview_minimize_toggle"),
             contentAlignment = Alignment.Center,
@@ -437,13 +454,8 @@ private fun HabitPreviewActionButtons(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(palette.pillBackground)
-                    .border(
-                        width = 0.85.dp,
-                        color = palette.pillBorder,
-                        shape = RoundedCornerShape(11.dp),
-                    ),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.pillBackground),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -453,18 +465,16 @@ private fun HabitPreviewActionButtons(
                     contentDescription = stringResource(
                         if (isMinimized) R.string.cd_maximize_widget else R.string.cd_minimize_widget
                     ),
-                    tint = palette.textPrimary,
-                    modifier = Modifier.size(19.dp),
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
-
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(GlassRadius.Small))
                 .clickable(onClick = onQuickAddClick)
                 .testTag("habit_preview_quick_add_button"),
             contentAlignment = Alignment.Center,
@@ -472,20 +482,15 @@ private fun HabitPreviewActionButtons(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(animatedAccent.copy(alpha = 0.18f))
-                    .border(
-                        width = 0.85.dp,
-                        color = animatedAccent.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(11.dp),
-                    ),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(animatedAccent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_ui_add),
                     contentDescription = stringResource(R.string.cd_add_habit),
                     tint = animatedAccent,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

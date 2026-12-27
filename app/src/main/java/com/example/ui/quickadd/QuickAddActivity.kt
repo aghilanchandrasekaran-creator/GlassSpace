@@ -166,6 +166,7 @@ class QuickAddActivity : ComponentActivity() {
                 GlassNoteTheme(
                     activePreset = prefs.themePreset,
                     isLightMode = prefs.isLightMode,
+                    useClassicUi = prefs.useClassicUi,
                 ) {
                     if (hasHydrated) {
                         HomeScreenFloatingBar(
@@ -390,7 +391,7 @@ private fun HomeScreenFloatingBar(
 
     val palette = MaterialTheme.glass
     val animatedBorder by animateColorAsState(
-        targetValue = activePreset.borderColor(palette.isLight),
+        targetValue = activePreset.borderColor(palette.isLight, isClassicUi = palette.isClassicUi),
         label = "quick_add_border",
     )
     val animatedAccent by animateColorAsState(
@@ -398,7 +399,8 @@ private fun HomeScreenFloatingBar(
         label = "quick_add_accent",
     )
     val animatedGlass by animateColorAsState(
-        targetValue = activePreset.glassFillColor(palette.isLight).copy(alpha = 0.95f),
+        targetValue = activePreset.glassFillColor(palette.isLight, isClassicUi = palette.isClassicUi)
+            .copy(alpha = 0.95f),
         label = "quick_add_glass",
     )
     val activeTagColor by animateColorAsState(
@@ -442,15 +444,11 @@ private fun HomeScreenFloatingBar(
                 }
                 .clip(shape)
                 .background(animatedGlass)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            animatedAccent.copy(alpha = 0.14f),
-                            Color.Transparent,
-                        )
-                    )
+                .border(
+                    width = if (palette.isClassicUi) 1.35.dp else 0.85.dp,
+                    color = animatedBorder,
+                    shape = shape,
                 )
-                .border(width = 1.4.dp, color = animatedBorder, shape = shape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -475,14 +473,9 @@ private fun HomeScreenFloatingBar(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isCompleted) animatedAccent.copy(alpha = 0.18f) else palette.pillBackground
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isCompleted) animatedBorder else palette.pillBorder,
-                                    shape = RoundedCornerShape(10.dp),
+                                    if (isCompleted) animatedAccent.copy(alpha = 0.14f) else palette.surfaceVariant
                                 )
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -573,15 +566,10 @@ private fun HomeScreenFloatingBar(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (hasActiveReminder) animatedAccent.copy(alpha = 0.18f)
-                                    else palette.pillBackground
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (hasActiveReminder) animatedBorder else palette.pillBorder,
-                                    shape = RoundedCornerShape(10.dp),
+                                    if (hasActiveReminder) animatedAccent.copy(alpha = 0.14f)
+                                    else palette.surfaceVariant
                                 )
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -678,7 +666,7 @@ private fun HomeScreenFloatingBar(
                         .size(48.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
-                            if (canSubmit) animatedAccent else animatedAccent.copy(alpha = 0.22f)
+                            if (canSubmit) animatedAccent else palette.surfaceVariant
                         )
                         .clickable(enabled = canSubmit, onClick = onSubmit)
                         .testTag("quick_add_submit_button"),

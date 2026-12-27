@@ -139,6 +139,7 @@ private fun GlassNoteHabitWidgetContent(
         MinimizedHabitWidgetStack(
             theme = preferences.themePreset,
             isLightMode = isLightMode,
+            useClassicUi = preferences.useClassicUi,
             transparencyPercent = preferences.widgetTransparency,
             cornerStyle = preferences.minimizedCornerStyle,
             strikeoutStyle = preferences.strikeoutStyle,
@@ -151,6 +152,7 @@ private fun GlassNoteHabitWidgetContent(
         ExpandedHabitWidgetCard(
             theme = preferences.themePreset,
             isLightMode = isLightMode,
+            useClassicUi = preferences.useClassicUi,
             transparencyPercent = preferences.widgetTransparency,
             cornerStyle = preferences.expandedCornerStyle,
             strikeoutStyle = preferences.strikeoutStyle,
@@ -167,6 +169,7 @@ private fun GlassNoteHabitWidgetContent(
 private fun MinimizedHabitWidgetStack(
     theme: GlassThemePreset,
     isLightMode: Boolean,
+    useClassicUi: Boolean,
     transparencyPercent: Int,
     cornerStyle: WidgetCornerStyle,
     strikeoutStyle: StrikeoutStyle,
@@ -175,12 +178,45 @@ private fun MinimizedHabitWidgetStack(
     isManuallyMinimized: Boolean,
     celebrationEnabled: Boolean,
 ) {
-    val primaryText = ColorProvider(if (isLightMode) Color(0xFF0F172A) else Color(0xFFF8FAFC))
-    val doneText = ColorProvider(if (isLightMode) Color(0xFF64748B) else Color(0xFF94A3B8))
-    val mutedText = ColorProvider(if (isLightMode) Color(0xFF475569) else Color(0xFFCBD5E1))
-    val uncheckedColor = if (isLightMode) Color(0xCC475569) else Color(0xCC94A3B8)
+    val primaryText = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF0F172A)
+            useClassicUi -> Color(0xFFF8FAFC)
+            isLightMode -> Color(0xFF14161A)
+            else -> Color(0xFFF4F5F7)
+        }
+    )
+    val doneText = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF64748B)
+            useClassicUi -> Color(0xFF94A3B8)
+            isLightMode -> Color(0xFF636975)
+            else -> Color(0xFF838A98)
+        }
+    )
+    val mutedText = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF475569)
+            useClassicUi -> Color(0xFFCBD5E1)
+            isLightMode -> Color(0xFF4D535E)
+            else -> Color(0xFFA1A7B3)
+        }
+    )
+    val uncheckedColor = when {
+        useClassicUi && isLightMode -> Color(0xCC475569)
+        useClassicUi -> Color(0xCC94A3B8)
+        isLightMode -> Color(0xCC4D535E)
+        else -> Color(0xCC838A98)
+    }
     val accentColor = theme.accentColor(isLightMode)
-    val doneGreen = ColorProvider(if (isLightMode) Color(0xFF16A34A) else Color(0xFF4ADE80))
+    val doneGreen = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF16A34A)
+            useClassicUi -> Color(0xFF4ADE80)
+            isLightMode -> Color(0xFF15804D)
+            else -> Color(0xFF45C486)
+        }
+    )
     val accentProvider = ColorProvider(accentColor)
     val fillRes = GlassThemePreset.widgetFillRes(cornerStyle, transparencyPercent, isLightMode)
     val frameRes = theme.widgetFrameRes(cornerStyle)
@@ -232,10 +268,11 @@ private fun MinimizedHabitWidgetStack(
                             maxLines = 1,
                         )
                         Text(
-                            text = "Tap + to create",
+                            text = if (useClassicUi) "TAP + TO CREATE" else "Tap + to create",
                             style = TextStyle(
-                                color = mutedText,
+                                color = if (useClassicUi) accentProvider else mutedText,
                                 fontSize = 11.sp,
+                                fontWeight = if (useClassicUi) FontWeight.Bold else FontWeight.Normal,
                             ),
                             maxLines = 1,
                         )
@@ -373,6 +410,7 @@ private fun MinimizedHabitWidgetStack(
 private fun ExpandedHabitWidgetCard(
     theme: GlassThemePreset,
     isLightMode: Boolean,
+    useClassicUi: Boolean,
     transparencyPercent: Int,
     cornerStyle: WidgetCornerStyle,
     strikeoutStyle: StrikeoutStyle,
@@ -382,12 +420,47 @@ private fun ExpandedHabitWidgetCard(
     isWide: Boolean,
     celebrationEnabled: Boolean,
 ) {
-    val primaryText = ColorProvider(if (isLightMode) Color(0xFF0F172A) else Color(0xFFF8FAFC))
-    val doneText = ColorProvider(if (isLightMode) Color(0xFF64748B) else Color(0xFF94A3B8))
-    val mutedText = ColorProvider(if (isLightMode) Color(0xFF475569) else Color(0xFFCBD5E1))
+    val primaryText = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF0F172A)
+            useClassicUi -> Color(0xFFF8FAFC)
+            isLightMode -> Color(0xFF14161A)
+            else -> Color(0xFFF4F5F7)
+        }
+    )
+    val doneText = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF64748B)
+            useClassicUi -> Color(0xFF94A3B8)
+            isLightMode -> Color(0xFF636975)
+            else -> Color(0xFF838A98)
+        }
+    )
+    val mutedText = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF475569)
+            useClassicUi -> Color(0xFFCBD5E1)
+            isLightMode -> Color(0xFF4D535E)
+            else -> Color(0xFFA1A7B3)
+        }
+    )
     val accentProvider = ColorProvider(theme.accentColor(isLightMode))
-    val doneGreen = ColorProvider(if (isLightMode) Color(0xFF16A34A) else Color(0xFF4ADE80))
-    val uncheckedColor = ColorProvider(if (isLightMode) Color(0xCC475569) else Color(0xCC94A3B8))
+    val doneGreen = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xFF16A34A)
+            useClassicUi -> Color(0xFF4ADE80)
+            isLightMode -> Color(0xFF15804D)
+            else -> Color(0xFF45C486)
+        }
+    )
+    val uncheckedColor = ColorProvider(
+        when {
+            useClassicUi && isLightMode -> Color(0xCC475569)
+            useClassicUi -> Color(0xCC94A3B8)
+            isLightMode -> Color(0xCC4D535E)
+            else -> Color(0xCC838A98)
+        }
+    )
 
     val fillRes = GlassThemePreset.widgetFillRes(cornerStyle, transparencyPercent, isLightMode)
     val frameRes = theme.widgetFrameRes(cornerStyle)
@@ -443,11 +516,19 @@ private fun ExpandedHabitWidgetCard(
                     if (items.isNotEmpty()) {
                         Spacer(modifier = GlanceModifier.width(6.dp))
                         Text(
-                            text = if (isWide) "$doneTodayCount/${items.size} TODAY" else "$doneTodayCount/${items.size}",
+                            text = when {
+                                !isWide -> "$doneTodayCount/${items.size}"
+                                useClassicUi -> "$doneTodayCount/${items.size} TODAY"
+                                else -> "$doneTodayCount/${items.size} today"
+                            },
                             style = TextStyle(
-                                color = if (doneTodayCount == items.size) doneGreen else accentProvider,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    doneTodayCount == items.size -> doneGreen
+                                    useClassicUi -> accentProvider
+                                    else -> mutedText
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (useClassicUi) FontWeight.Bold else FontWeight.Medium,
                             ),
                             maxLines = 1,
                         )

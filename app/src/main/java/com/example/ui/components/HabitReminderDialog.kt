@@ -236,25 +236,25 @@ fun HabitReminderDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 20.dp, vertical = 24.dp)
                 .widthIn(max = 396.dp)
                 .clip(cardShape)
                 .background(palette.surface)
-                .border(0.85.dp, palette.glassBorderSubtle, cardShape)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .border(0.75.dp, palette.glassBorderSubtle, cardShape)
                 .testTag("habit_reminder_dialog"),
         ) {
-            // Header
+            // Zone 1: Pinned Header
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = if (reminderEnabled) 0.16f else 0.08f)),
+                        .background(accentColor.copy(alpha = if (reminderEnabled) 0.14f else 0.08f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -305,294 +305,310 @@ fun HabitReminderDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Daily alarm toggle row
-            Row(
+            // Zone 2: Scrollable middle content (wheel, presets, ringtone, remove)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        if (reminderEnabled) accentColor.copy(alpha = 0.09f) else innerCardColor
-                    )
-                    .clickable { reminderEnabled = !reminderEnabled }
-                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
             ) {
-                Column(
+                // Daily alarm toggle row
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp),
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (reminderEnabled) accentColor.copy(alpha = 0.08f) else innerCardColor
+                        )
+                        .clickable { reminderEnabled = !reminderEnabled }
+                        .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.habit_reminder_enabled_label),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = nextRingSummary,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (reminderEnabled) accentColor else palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Switch(
-                    checked = reminderEnabled,
-                    onCheckedChange = { reminderEnabled = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = badgeTextColor,
-                        checkedTrackColor = accentColor,
-                        uncheckedThumbColor = palette.textSecondary,
-                        uncheckedTrackColor = palette.inactiveSwitchTrack,
-                        uncheckedBorderColor = Color.Transparent,
-                    ),
-                    modifier = Modifier.testTag("habit_reminder_enabled_switch"),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Aligned scroll-wheel time picker (highlight band strictly wraps hour : minute)
-            GlassWheelTimePicker(
-                hourValue = if (is24Hour) selectedHour24 else displayHour12,
-                minuteValue = selectedMinute,
-                isPm = isPm,
-                is24Hour = is24Hour,
-                syncKey = presetPulse,
-                containerColor = innerCardColor,
-                accentColor = accentColor,
-                enabled = reminderEnabled,
-                onHourChanged = { newHour ->
-                    selectedHour24 = if (is24Hour) {
-                        newHour.coerceIn(0, 23)
-                    } else {
-                        to24Hour(newHour, isPm)
-                    }
-                },
-                onMinuteChanged = { newMin ->
-                    selectedMinute = newMin.coerceIn(0, 59)
-                },
-                onAmPmChanged = { nextPm ->
-                    isPm = nextPm
-                    if (!is24Hour) {
-                        selectedHour24 = to24Hour(displayHour12, nextPm)
-                    }
-                },
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Balanced 4-column quick presets — flush aligned, never clipped
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                QUICK_REMINDER_PRESETS.forEach { preset ->
-                    val isSelected = selectedHour24 == preset.hour && selectedMinute == preset.minute
-                    val chipBg by animateColorAsState(
-                        targetValue = if (isSelected) accentColor.copy(alpha = 0.16f) else innerCardColor,
-                        animationSpec = tween(160),
-                        label = "preset_chip_bg",
-                    )
-                    val chipTextColor by animateColorAsState(
-                        targetValue = if (isSelected) accentColor else palette.textSecondary,
-                        animationSpec = tween(160),
-                        label = "preset_chip_text",
-                    )
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                selectedHour24 = preset.hour
-                                selectedMinute = preset.minute
-                                isPm = preset.hour >= 12
-                                reminderEnabled = true
-                                presetPulse++
-                            }
-                            .testTag("reminder_preset_${preset.hour}"),
-                        contentAlignment = Alignment.Center,
+                            .padding(end = 12.dp),
                     ) {
+                        Text(
+                            text = stringResource(R.string.habit_reminder_enabled_label),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = nextRingSummary,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (reminderEnabled) accentColor else palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Switch(
+                        checked = reminderEnabled,
+                        onCheckedChange = { reminderEnabled = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = badgeTextColor,
+                            checkedTrackColor = accentColor,
+                            uncheckedThumbColor = palette.textSecondary,
+                            uncheckedTrackColor = palette.inactiveSwitchTrack,
+                            uncheckedBorderColor = Color.Transparent,
+                        ),
+                        modifier = Modifier.testTag("habit_reminder_enabled_switch"),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Aligned scroll-wheel time picker (highlight band strictly wraps hour : minute)
+                GlassWheelTimePicker(
+                    hourValue = if (is24Hour) selectedHour24 else displayHour12,
+                    minuteValue = selectedMinute,
+                    isPm = isPm,
+                    is24Hour = is24Hour,
+                    syncKey = presetPulse,
+                    containerColor = innerCardColor,
+                    accentColor = accentColor,
+                    enabled = reminderEnabled,
+                    onHourChanged = { newHour ->
+                        selectedHour24 = if (is24Hour) {
+                            newHour.coerceIn(0, 23)
+                        } else {
+                            to24Hour(newHour, isPm)
+                        }
+                    },
+                    onMinuteChanged = { newMin ->
+                        selectedMinute = newMin.coerceIn(0, 59)
+                    },
+                    onAmPmChanged = { nextPm ->
+                        isPm = nextPm
+                        if (!is24Hour) {
+                            selectedHour24 = to24Hour(displayHour12, nextPm)
+                        }
+                    },
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Balanced 4-column quick presets — flush aligned, never clipped
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    QUICK_REMINDER_PRESETS.forEach { preset ->
+                        val isSelected = selectedHour24 == preset.hour && selectedMinute == preset.minute
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isSelected) accentColor.copy(alpha = 0.14f) else innerCardColor,
+                            animationSpec = tween(160),
+                            label = "preset_chip_bg",
+                        )
+                        val chipTextColor by animateColorAsState(
+                            targetValue = if (isSelected) accentColor else palette.textSecondary,
+                            animationSpec = tween(160),
+                            label = "preset_chip_text",
+                        )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(chipBg)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(
-                                            1.dp,
-                                            accentColor.copy(alpha = 0.45f),
-                                            RoundedCornerShape(10.dp),
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    selectedHour24 = preset.hour
+                                    selectedMinute = preset.minute
+                                    isPm = preset.hour >= 12
+                                    reminderEnabled = true
+                                    presetPulse++
+                                }
+                                .testTag("reminder_preset_${preset.hour}"),
                             contentAlignment = Alignment.Center,
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(chipBg)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.border(
+                                                0.85.dp,
+                                                accentColor.copy(alpha = 0.4f),
+                                                RoundedCornerShape(10.dp),
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = chipTextColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Alarm ringtone selector row (shows current phone ringtone + preview + system picker)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(innerCardColor)
+                        .clickable {
+                            stopPreview()
+                            pickerUnavailable = false
+                            val intent = HabitReminderScheduler.buildRingtonePickerIntent(
+                                context = context,
+                                currentRingtoneUri = draftRingtoneUri,
+                            )
+                            runCatching { ringtonePickerLauncher.launch(intent) }
+                                .onFailure { pickerUnavailable = true }
+                        }
+                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+                        .testTag("habit_reminder_ringtone_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isSilentRingtone) palette.pillBackground else accentColor.copy(alpha = 0.14f)
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (isSilentRingtone) R.drawable.ic_ui_volume_off else R.drawable.ic_ui_volume_up
+                            ),
+                            contentDescription = null,
+                            tint = if (isSilentRingtone) palette.textMuted else accentColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.habit_reminder_ringtone_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(1.dp))
+                        Text(
+                            text = ringtoneTitle,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = if (isSilentRingtone) palette.textSecondary else palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("habit_reminder_ringtone_name"),
+                        )
+                    }
+                    if (!isSilentRingtone) {
+                        IconButton(
+                            onClick = { togglePreview() },
+                            modifier = Modifier.testTag("habit_reminder_ringtone_preview_button"),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isPreviewPlaying) accentColor.copy(alpha = 0.22f)
+                                        else palette.pillBackground
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (isPreviewPlaying) R.drawable.ic_ui_stop else R.drawable.ic_ui_play_arrow
+                                    ),
+                                    contentDescription = stringResource(
+                                        if (isPreviewPlaying) R.string.cd_stop_ringtone_preview
+                                        else R.string.cd_preview_ringtone
+                                    ),
+                                    tint = if (isPreviewPlaying) accentColor else palette.textSecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ui_chevron_right),
+                        contentDescription = null,
+                        tint = palette.textMuted,
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(18.dp),
+                    )
+                }
+
+                if (pickerUnavailable) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.habit_reminder_ringtone_picker_unavailable),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.danger,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+
+                if (hasExistingReminder) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                stopPreview()
+                                onRemove()
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("habit_reminder_remove_button"),
+                        ) {
                             Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = chipTextColor,
+                                text = stringResource(R.string.habit_reminder_remove_full),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                color = palette.danger,
                                 maxLines = 1,
                                 softWrap = false,
                             )
                         }
                     }
+                } else {
+                    Spacer(modifier = Modifier.height(14.dp))
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Alarm ringtone selector row (shows current phone ringtone + preview + system picker)
+            // Zone 3: Pinned bottom action bar (always visible on compact screens & large font scale)
+            androidx.compose.material3.HorizontalDivider(
+                color = palette.glassBorderSubtle.copy(alpha = 0.7f),
+                thickness = 0.5.dp,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 60.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(innerCardColor)
-                    .clickable {
-                        stopPreview()
-                        pickerUnavailable = false
-                        val intent = HabitReminderScheduler.buildRingtonePickerIntent(
-                            context = context,
-                            currentRingtoneUri = draftRingtoneUri,
-                        )
-                        runCatching { ringtonePickerLauncher.launch(intent) }
-                            .onFailure { pickerUnavailable = true }
-                    }
-                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
-                    .testTag("habit_reminder_ringtone_row"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSilentRingtone) palette.pillBackground else accentColor.copy(alpha = 0.14f)
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (isSilentRingtone) R.drawable.ic_ui_volume_off else R.drawable.ic_ui_volume_up
-                        ),
-                        contentDescription = null,
-                        tint = if (isSilentRingtone) palette.textMuted else accentColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.habit_reminder_ringtone_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(modifier = Modifier.height(1.dp))
-                    Text(
-                        text = ringtoneTitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isSilentRingtone) palette.textSecondary else palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("habit_reminder_ringtone_name"),
-                    )
-                }
-                if (!isSilentRingtone) {
-                    IconButton(
-                        onClick = { togglePreview() },
-                        modifier = Modifier.testTag("habit_reminder_ringtone_preview_button"),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isPreviewPlaying) accentColor.copy(alpha = 0.22f)
-                                    else palette.pillBackground
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    if (isPreviewPlaying) R.drawable.ic_ui_stop else R.drawable.ic_ui_play_arrow
-                                ),
-                                contentDescription = stringResource(
-                                    if (isPreviewPlaying) R.string.cd_stop_ringtone_preview
-                                    else R.string.cd_preview_ringtone
-                                ),
-                                tint = if (isPreviewPlaying) accentColor else palette.textSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-                Icon(
-                    painter = painterResource(R.drawable.ic_ui_chevron_right),
-                    contentDescription = null,
-                    tint = palette.textMuted,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .size(18.dp),
-                )
-            }
-
-            if (pickerUnavailable) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.habit_reminder_ringtone_picker_unavailable),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.danger,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-
-            if (hasExistingReminder) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    TextButton(
-                        onClick = {
-                            stopPreview()
-                            onRemove()
-                        },
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("habit_reminder_remove_button"),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.habit_reminder_remove_full),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = palette.danger,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            } else {
-                Spacer(modifier = Modifier.height(18.dp))
-            }
-
-            // Balanced 50/50 action buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -600,7 +616,7 @@ fun HabitReminderDialog(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(innerCardColor)
                         .clickable {
                             stopPreview()
@@ -627,7 +643,7 @@ fun HabitReminderDialog(
                         containerColor = accentColor,
                         contentColor = badgeTextColor,
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -635,7 +651,7 @@ fun HabitReminderDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.action_save),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         softWrap = false,
                     )

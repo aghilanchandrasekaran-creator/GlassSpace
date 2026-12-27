@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
             GlassNoteTheme(
                 activePreset = uiState.preferences.themePreset,
                 isLightMode = isLightMode,
+                useClassicUi = uiState.preferences.useClassicUi,
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f)) {
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
                                     onSelectStrikeoutStyle = habitViewModel::setStrikeoutStyle,
                                     onToggleHabitCelebration = habitViewModel::setHabitCelebrationEnabled,
                                     onToggleHabitWidgetMinimized = habitViewModel::toggleHabitWidgetMinimized,
+                                    onSetUseClassicUi = habitViewModel::setUseClassicUi,
                                     onTransparencyPeekChanged = { peeking -> isPeekingHomeScreen = peeking },
                                     onLaunchQuickAddHabitOverlay = {
                                         LauncherIconManager.suppressNextBackgroundSwitch()
@@ -186,6 +188,7 @@ class MainActivity : ComponentActivity() {
                                     onSetLightMode = viewModel::setLightMode,
                                     onToggleWidgetMinimized = viewModel::toggleWidgetMinimized,
                                     onToggleShowCompletedInWidget = viewModel::setShowCompletedInWidget,
+                                    onSetUseClassicUi = viewModel::setUseClassicUi,
                                     onLaunchQuickAddOverlay = {
                                         LauncherIconManager.suppressNextBackgroundSwitch()
                                         startActivity(Intent(this@MainActivity, QuickAddActivity::class.java))

@@ -39,6 +39,7 @@ data class WidgetPreferences(
     val isHabitWidgetMinimized: Boolean = false,
     val habitCelebrationEnabled: Boolean = true,
     val reminderRingtoneUri: String? = null,
+    val useClassicUi: Boolean = false,
 )
 
 class WidgetPreferencesStore(private val context: Context) {
@@ -59,6 +60,7 @@ class WidgetPreferencesStore(private val context: Context) {
         val HABIT_WIDGET_MINIMIZED = booleanPreferencesKey("is_habit_widget_minimized")
         val HABIT_CELEBRATION_ENABLED = booleanPreferencesKey("habit_completion_celebration_enabled")
         val REMINDER_RINGTONE_URI = stringPreferencesKey("habit_reminder_ringtone_uri")
+        val USE_CLASSIC_UI = booleanPreferencesKey("use_classic_ui")
     }
 
     val preferencesFlow: Flow<WidgetPreferences> = context.glassNoteDataStore.data
@@ -87,6 +89,7 @@ class WidgetPreferencesStore(private val context: Context) {
             isHabitWidgetMinimized = prefs[Keys.HABIT_WIDGET_MINIMIZED] ?: false,
             habitCelebrationEnabled = prefs[Keys.HABIT_CELEBRATION_ENABLED] ?: true,
             reminderRingtoneUri = prefs[Keys.REMINDER_RINGTONE_URI]?.takeIf { it.isNotBlank() },
+            useClassicUi = prefs[Keys.USE_CLASSIC_UI] ?: false,
         )
     }
 
@@ -193,6 +196,12 @@ class WidgetPreferencesStore(private val context: Context) {
             } else {
                 prefs[Keys.REMINDER_RINGTONE_URI] = cleaned
             }
+        }
+    }
+
+    suspend fun setUseClassicUi(useClassic: Boolean) {
+        context.glassNoteDataStore.edit { prefs ->
+            prefs[Keys.USE_CLASSIC_UI] = useClassic
         }
     }
 }

@@ -88,7 +88,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFFD97706),
         accentGlowColor = Color(0x33FACC15),
         borderColor = Color(0x99FACC15),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF1A1604),
         launcherAliasClassName = "com.example.LauncherAmberSticky",
         bgSharpRes = R.drawable.widget_bg_amber_sharp,
@@ -103,7 +103,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFF334155),
         accentGlowColor = Color(0x24E2E8F0),
         borderColor = Color(0x66CBD5E1),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF0B0E14),
         launcherAliasClassName = "com.example.LauncherObsidian",
         bgSharpRes = R.drawable.widget_bg_obsidian_sharp,
@@ -118,7 +118,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFF059669),
         accentGlowColor = Color(0x2E34D399),
         borderColor = Color(0x8C34D399),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF041A12),
         launcherAliasClassName = "com.example.LauncherSageMint",
         bgSharpRes = R.drawable.widget_bg_mint_sharp,
@@ -133,7 +133,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFF7C3AED),
         accentGlowColor = Color(0x2EA78BFA),
         borderColor = Color(0x8CA78BFA),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF120926),
         launcherAliasClassName = "com.example.LauncherLavender",
         bgSharpRes = R.drawable.widget_bg_lavender_sharp,
@@ -148,7 +148,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFFE11D48),
         accentGlowColor = Color(0x2EFB7185),
         borderColor = Color(0x8CFB7185),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF26060D),
         launcherAliasClassName = "com.example.LauncherCoralNote",
         bgSharpRes = R.drawable.widget_bg_coral_sharp,
@@ -163,7 +163,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFF0284C7),
         accentGlowColor = Color(0x2E38BDF8),
         borderColor = Color(0x8C38BDF8),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF041724),
         launcherAliasClassName = "com.example.LauncherSkyFrost",
         bgSharpRes = R.drawable.widget_bg_sky_sharp,
@@ -178,7 +178,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFFDC2626),
         accentGlowColor = Color(0x33EF4444),
         borderColor = Color(0x99EF4444),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF280505),
         launcherAliasClassName = "com.example.LauncherCrimson",
         bgSharpRes = R.drawable.widget_bg_crimson_sharp,
@@ -193,7 +193,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFFEA580C),
         accentGlowColor = Color(0x33FB923C),
         borderColor = Color(0x99FB923C),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF261103),
         launcherAliasClassName = "com.example.LauncherTangerine",
         bgSharpRes = R.drawable.widget_bg_tangerine_sharp,
@@ -208,7 +208,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFF0D9488),
         accentGlowColor = Color(0x2E2DD4BF),
         borderColor = Color(0x992DD4BF),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF031A18),
         launcherAliasClassName = "com.example.LauncherAquaTeal",
         bgSharpRes = R.drawable.widget_bg_teal_sharp,
@@ -223,7 +223,7 @@ enum class GlassThemePreset(
         lightAccentColor = Color(0xFFDB2777),
         accentGlowColor = Color(0x2EF472B6),
         borderColor = Color(0x99F472B6),
-        glassFillColor = Color(0xFF0E131B),
+        glassFillColor = Color(0xFF13151A),
         badgeTextColor = Color(0xFF260517),
         launcherAliasClassName = "com.example.LauncherOrchid",
         bgSharpRes = R.drawable.widget_bg_orchid_sharp,
@@ -235,14 +235,25 @@ enum class GlassThemePreset(
     fun accentColor(isLightMode: Boolean): Color =
         if (isLightMode) lightAccentColor else accentColor
 
-    fun accentGlowColor(isLightMode: Boolean): Color =
-        if (isLightMode) lightAccentColor.copy(alpha = 0.16f) else accentGlowColor
+    fun accentGlowColor(isLightMode: Boolean, isClassicUi: Boolean = false): Color = when {
+        isClassicUi && isLightMode -> lightAccentColor.copy(alpha = 0.12f)
+        isClassicUi -> accentColor.copy(alpha = 0.22f)
+        isLightMode -> lightAccentColor.copy(alpha = 0.055f)
+        else -> accentColor.copy(alpha = 0.085f)
+    }
 
-    fun borderColor(isLightMode: Boolean): Color =
-        if (isLightMode) lightAccentColor.copy(alpha = 0.45f) else borderColor
+    fun borderColor(isLightMode: Boolean, isClassicUi: Boolean = false): Color = when {
+        isClassicUi && isLightMode -> lightAccentColor.copy(alpha = 0.55f)
+        isClassicUi -> accentColor.copy(alpha = 0.65f)
+        isLightMode -> lightAccentColor.copy(alpha = 0.28f)
+        else -> accentColor.copy(alpha = 0.30f)
+    }
 
-    fun glassFillColor(isLightMode: Boolean): Color =
-        if (isLightMode) Color(0xFFFDFEFF) else glassFillColor
+    fun glassFillColor(isLightMode: Boolean, isClassicUi: Boolean = false): Color = when {
+        isLightMode -> Color(0xFFFFFFFF)
+        isClassicUi -> Color(0xFF0E131B)
+        else -> Color(0xFF13151A)
+    }
 
     fun badgeTextColor(isLightMode: Boolean): Color =
         if (isLightMode) Color(0xFFFFFFFF) else badgeTextColor

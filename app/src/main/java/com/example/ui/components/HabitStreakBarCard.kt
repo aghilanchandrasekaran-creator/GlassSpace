@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,11 +27,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.GlassRadius
+import com.example.ui.theme.GlassSpacing
 import com.example.ui.theme.glass
 import com.example.ui.viewmodel.HabitItemUi
 import com.example.util.HabitDateUtils
@@ -50,9 +49,9 @@ fun HabitStreakBarCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val doneGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF22C55E)
-    val doneGreenSoft = if (palette.isLight) Color(0x2616A34A) else Color(0x2E22C55E)
-    val cardShape = remember { RoundedCornerShape(20.dp) }
+    val doneColor = palette.success
+    val doneSoft = palette.successSoft
+    val cardShape = remember { RoundedCornerShape(GlassRadius.Medium) }
 
     val selectedHabit = remember(habits, selectedHabitId) {
         habits.firstOrNull { it.habit.id == selectedHabitId }
@@ -83,20 +82,11 @@ fun HabitStreakBarCard(
     }
     val animatedProgress by animateFloatAsState(
         targetValue = progressTarget,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "habit_streak_bar_progress",
     )
 
     val allDoneToday = totalHabits > 0 && doneTodayCount == totalHabits
-    val barBrush = remember(accentColor, doneGreen, allDoneToday) {
-        Brush.horizontalGradient(
-            colors = if (allDoneToday) {
-                listOf(doneGreen, Color(0xFF4ADE80))
-            } else {
-                listOf(accentColor, doneGreen)
-            }
-        )
-    }
 
     val lastSevenDays = remember(todayKey) {
         val letters = arrayOf("", "S", "M", "T", "W", "T", "F", "S")
@@ -123,105 +113,99 @@ fun HabitStreakBarCard(
     }
 
     val statusText = when {
-        totalHabits == 0 -> "Add a habit below to start your streak"
+        totalHabits == 0 -> stringResource(R.string.streak_bar_empty)
         selectedHabit != null -> {
-            if (selectedHabit.isDoneToday) "${selectedHabit.habit.title} locked in today"
-            else "Check off ${selectedHabit.habit.title} today to keep the streak alive"
+            if (selectedHabit.isDoneToday) {
+                stringResource(R.string.streak_bar_done_single, selectedHabit.habit.title)
+            } else {
+                stringResource(R.string.streak_bar_pending_single, selectedHabit.habit.title)
+            }
         }
-        allDoneToday -> "All habits crushed today — streak safe!"
-        doneTodayCount > 0 -> "$doneTodayCount of $totalHabits done today — keep pushing!"
-        activeStreak > 0 -> "Don't break your $activeStreak-day streak today!"
-        else -> "Complete today's habits to ignite your streak"
+        allDoneToday -> stringResource(R.string.streak_bar_all_done)
+        doneTodayCount > 0 -> stringResource(R.string.streak_bar_progress, doneTodayCount, totalHabits)
+        activeStreak > 0 -> stringResource(R.string.streak_bar_protect, activeStreak)
+        else -> stringResource(R.string.streak_bar_start)
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(palette.glassSurface)
+            .background(
+                if (palette.isClassicUi) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.glassSheenTop.copy(alpha = if (palette.isLight) 0.5f else 0.14f),
+                            palette.glassSurface,
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(colors = listOf(palette.surface, palette.surface))
+                }
+            )
             .border(
-                width = 1.dp,
-                color = if (allDoneToday) doneGreen.copy(alpha = 0.55f) else palette.glassBorderSubtle,
+                width = if (palette.isClassicUi) 1.dp else 0.75.dp,
+                color = if (palette.isClassicUi) accentColor.copy(alpha = 0.45f) else palette.glassBorderSubtle,
                 shape = cardShape,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = GlassSpacing.Lg, vertical = GlassSpacing.Lg)
             .testTag("habit_streak_bar_card"),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(if (activeStreak > 0 || allDoneToday) doneGreenSoft else accentColor.copy(alpha = 0.14f))
-                    .border(
-                        width = 0.85.dp,
-                        color = if (activeStreak > 0 || allDoneToday) doneGreen.copy(alpha = 0.5f) else accentColor.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(11.dp),
-                    ),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .padding(end = GlassSpacing.Md),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_ui_flame),
-                    contentDescription = null,
-                    tint = if (activeStreak > 0 || allDoneToday) doneGreen else accentColor,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (activeStreak > 0) "$activeStreak-day streak" else "Streak Bar",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    text = if (activeStreak > 0) {
+                        stringResource(R.string.habit_streak_days, activeStreak)
+                    } else {
+                        stringResource(R.string.streak_bar_title_empty)
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (allDoneToday) doneGreen else palette.textSecondary,
-                    maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (allDoneToday) doneColor else palette.textSecondary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
             if (totalHabits > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (allDoneToday) doneGreenSoft else palette.pillBackground)
-                        .border(
-                            0.75.dp,
-                            if (allDoneToday) doneGreen.copy(alpha = 0.55f) else palette.glassBorderSubtle,
-                            CircleShape,
-                        )
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "${(progressTarget * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (allDoneToday) doneGreen else accentColor,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = "${(progressTarget * 100).toInt()}%",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (allDoneToday) doneColor else palette.textPrimary,
+                    maxLines = 1,
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(GlassSpacing.Md))
 
-        // Main animated progress bar
+        // Clean single-hue progress track
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(10.dp)
+                .height(8.dp)
                 .clip(CircleShape)
-                .background(palette.pillBackground)
-                .border(0.6.dp, palette.glassBorderSubtle, CircleShape)
+                .background(palette.surfaceVariant)
                 .testTag("habit_streak_progress_bar"),
         ) {
             if (animatedProgress > 0.005f) {
@@ -230,14 +214,20 @@ fun HabitStreakBarCard(
                         .fillMaxWidth(animatedProgress)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(barBrush),
+                        .background(
+                            when {
+                                allDoneToday -> Brush.horizontalGradient(listOf(doneColor, doneColor))
+                                palette.isClassicUi -> Brush.horizontalGradient(listOf(accentColor, doneColor))
+                                else -> Brush.horizontalGradient(listOf(accentColor, accentColor))
+                            }
+                        ),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Rolling 7-day consistency bar (read-only)
+        // Quiet 7-day rolling consistency strip (read-only)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -252,36 +242,38 @@ fun HabitStreakBarCard(
                 val isPartial = selectedHabit == null && !isComplete && doneCount > 0
 
                 val chipBg = when {
-                    isComplete -> doneGreen
-                    isPartial -> doneGreenSoft
-                    else -> palette.pillBackground
-                }
-                val chipBorder = when {
-                    isToday -> accentColor
-                    isComplete -> doneGreen
-                    isPartial -> doneGreen.copy(alpha = 0.45f)
-                    else -> palette.glassBorderSubtle
+                    isComplete -> doneColor
+                    isPartial -> doneSoft
+                    else -> palette.surfaceVariant
                 }
                 val textColor = when {
-                    isComplete -> Color.White
-                    isToday -> accentColor
-                    isPartial -> doneGreen
+                    isComplete -> if (palette.isLight) Color.White else palette.canvasBackground
+                    isPartial -> doneColor
+                    isToday -> palette.textPrimary
                     else -> palette.textMuted
                 }
 
-                Column(
+                Box(
                     modifier = Modifier
                         .weight(1f)
+                        .height(34.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(chipBg)
-                        .border(if (isToday) 1.3.dp else 0.75.dp, chipBorder, RoundedCornerShape(10.dp))
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .then(
+                            when {
+                                isToday && !isComplete ->
+                                    Modifier.border(1.2.dp, accentColor, RoundedCornerShape(10.dp))
+                                palette.isClassicUi ->
+                                    Modifier.border(0.75.dp, palette.pillBorder, RoundedCornerShape(10.dp))
+                                else -> Modifier
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = dayLetter,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isToday || isComplete) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isToday || isComplete) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = textColor,
                         maxLines = 1,

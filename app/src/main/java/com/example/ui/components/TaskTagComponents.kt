@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,10 +32,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.TaskTag
+import com.example.ui.theme.GlassRadius
 import com.example.ui.theme.glass
 
 @Composable
@@ -50,6 +53,7 @@ fun CategoryFilterBar(
     val filterOptions: List<TaskTag?> = remember {
         listOf(null) + TaskTag.entries
     }
+    val allLabel = stringResource(R.string.filter_all)
 
     LazyRow(
         modifier = modifier.fillMaxWidth(),
@@ -63,13 +67,14 @@ fun CategoryFilterBar(
             val isSelected = selectedTag == tag
             val count = if (tag == null) totalCount else (tagCounts[tag] ?: 0)
             val chipColor = tag?.displayColor(palette.isLight) ?: themeAccent
-            val label = tag?.displayName ?: "All"
+            val label = tag?.displayName ?: allLabel
 
-            val borderColor by animateColorAsState(
-                targetValue = if (isSelected) chipColor.copy(alpha = 0.85f) else palette.glassBorderSubtle,
-                label = "filter_border_${tag?.id ?: "all"}",
+            val bgColor by animateColorAsState(
+                targetValue = if (isSelected) chipColor.copy(alpha = 0.14f) else palette.pillBackground,
+                animationSpec = tween(160),
+                label = "filter_bg_${tag?.id ?: "all"}",
             )
-            val pillShape = remember { RoundedCornerShape(12.dp) }
+            val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
 
             Box(
                 modifier = Modifier
@@ -83,15 +88,25 @@ fun CategoryFilterBar(
                     modifier = Modifier
                         .height(34.dp)
                         .clip(pillShape)
-                        .background(if (isSelected) chipColor.copy(alpha = 0.16f) else palette.pillBackground)
-                        .border(if (isSelected) 1.25.dp else 1.dp, borderColor, pillShape)
-                        .padding(horizontal = 12.dp),
+                        .background(bgColor)
+                        .then(
+                            if (palette.isClassicUi) {
+                                Modifier.border(
+                                    width = if (isSelected) 1.dp else 0.75.dp,
+                                    color = if (isSelected) chipColor.copy(alpha = 0.65f) else palette.pillBorder,
+                                    shape = pillShape,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (tag != null) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(chipColor),
                         )
@@ -111,7 +126,8 @@ fun CategoryFilterBar(
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
                             ),
                             color = if (isSelected) chipColor else palette.textMuted,
                             maxLines = 1,
@@ -144,15 +160,16 @@ fun TaskTagSelectorRow(
         ) { tag ->
             val isSelected = selectedTag == tag
             val tagColor = tag.displayColor(palette.isLight)
-            val borderColor by animateColorAsState(
-                targetValue = if (isSelected) tagColor else palette.glassBorderSubtle,
-                label = "tag_pick_border_${tag.id}",
+            val bgColor by animateColorAsState(
+                targetValue = if (isSelected) tagColor.copy(alpha = 0.16f) else palette.pillBackground,
+                animationSpec = tween(160),
+                label = "tag_pick_bg_${tag.id}",
             )
-            val pillShape = remember { RoundedCornerShape(11.dp) }
+            val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
 
             Box(
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(pillShape)
                     .clickable { onSelectTag(tag) }
                     .testTag("${testTagPrefix}_${tag.id}"),
@@ -160,24 +177,34 @@ fun TaskTagSelectorRow(
             ) {
                 Row(
                     modifier = Modifier
-                        .height(32.dp)
+                        .height(34.dp)
                         .clip(pillShape)
-                        .background(if (isSelected) tagColor.copy(alpha = 0.18f) else palette.pillBackground)
-                        .border(if (isSelected) 1.25.dp else 1.dp, borderColor, pillShape)
-                        .padding(horizontal = 10.dp),
+                        .background(bgColor)
+                        .then(
+                            if (palette.isClassicUi) {
+                                Modifier.border(
+                                    width = if (isSelected) 1.dp else 0.75.dp,
+                                    color = if (isSelected) tagColor.copy(alpha = 0.65f) else palette.pillBorder,
+                                    shape = pillShape,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(tagColor),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = tag.displayName,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = if (isSelected) palette.textPrimary else palette.textSecondary,
                         maxLines = 1,
@@ -198,19 +225,22 @@ fun TaskTagBadge(
     val palette = MaterialTheme.glass
     val isTagged = tag != TaskTag.NONE
     val tagColor = tag.displayColor(palette.isLight)
-    val pillShape = remember { RoundedCornerShape(8.dp) }
+    val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
 
     Row(
         modifier = modifier
             .clip(pillShape)
-            .background(if (isTagged) tagColor.copy(alpha = 0.14f) else palette.pillBackground)
-            .border(
-                width = 0.8.dp,
-                color = if (isTagged) tagColor.copy(alpha = 0.48f) else palette.glassBorderSubtle,
-                shape = pillShape,
+            .then(
+                if (palette.isClassicUi && isTagged) {
+                    Modifier
+                        .background(tagColor.copy(alpha = 0.14f))
+                        .border(0.75.dp, tagColor.copy(alpha = 0.45f), pillShape)
+                } else {
+                    Modifier
+                }
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = if (palette.isClassicUi && isTagged) 7.dp else 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isTagged) {
@@ -220,24 +250,24 @@ fun TaskTagBadge(
                     .clip(CircleShape)
                     .background(tagColor),
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = tag.displayName,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = tagColor,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = palette.textSecondary,
                 maxLines = 1,
                 softWrap = false,
             )
         } else {
             Icon(
                 painter = painterResource(R.drawable.ic_ui_label),
-                contentDescription = "Assign tag",
+                contentDescription = stringResource(R.string.cd_assign_tag),
                 tint = palette.textMuted,
                 modifier = Modifier.size(12.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = "Tag",
+                text = stringResource(R.string.task_tag_placeholder),
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.textMuted,
                 maxLines = 1,

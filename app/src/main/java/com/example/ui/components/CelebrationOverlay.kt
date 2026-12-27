@@ -164,10 +164,9 @@ fun CelebrationHostOverlay(
         val palette = MaterialTheme.glass
         val accent = theme.accentColor(palette.isLight)
         if (event != null) {
-            val habitGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF4ADE80)
             ConfettiBurstCanvas(
                 eventId = event.eventId,
-                primaryAccent = if (event.isHabit) habitGreen else accent,
+                primaryAccent = if (event.isHabit) palette.success else accent,
                 secondaryAccent = when {
                     event.isHabit -> accent
                     event.tag != TaskTag.NONE -> event.tag.displayColor(palette.isLight)
@@ -220,9 +219,8 @@ fun MotivationalWinBanner(
     val palette = MaterialTheme.glass
     val copy = remember(event.eventId) { buildMotivationalWinCopy(event) }
     val themeAccent = theme.accentColor(palette.isLight)
-    val habitGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF4ADE80)
     val highlightColor = when {
-        event.isHabit -> habitGreen
+        event.isHabit -> palette.success
         event.tag != TaskTag.NONE -> event.tag.displayColor(palette.isLight)
         else -> themeAccent
     }
@@ -233,17 +231,25 @@ fun MotivationalWinBanner(
             .widthIn(max = 520.dp)
             .fillMaxWidth()
             .clip(cardShape)
-            .background(palette.bannerBackground)
             .background(
-                Brush.horizontalGradient(
-                    colors = listOf(
-                        highlightColor.copy(alpha = if (palette.isLight) 0.14f else 0.2f),
-                        themeAccent.copy(alpha = 0.08f),
-                        Color.Transparent,
+                if (palette.isClassicUi) {
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            highlightColor.copy(alpha = if (palette.isLight) 0.14f else 0.22f),
+                            palette.bannerBackground,
+                        )
                     )
-                )
+                } else {
+                    Brush.horizontalGradient(
+                        colors = listOf(palette.bannerBackground, palette.bannerBackground)
+                    )
+                }
             )
-            .border(1.3.dp, highlightColor.copy(alpha = 0.65f), cardShape)
+            .border(
+                width = if (palette.isClassicUi) 1.2.dp else 0.85.dp,
+                color = if (palette.isClassicUi) highlightColor.copy(alpha = 0.65f) else palette.glassBorderSubtle,
+                shape = cardShape,
+            )
             .clickable(onClick = onDismiss)
             .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
             .testTag("celebration_win_banner"),
@@ -251,10 +257,16 @@ fun MotivationalWinBanner(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(38.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(highlightColor.copy(alpha = 0.18f))
-                .border(1.dp, highlightColor.copy(alpha = 0.5f), RoundedCornerShape(12.dp)),
+                .background(highlightColor.copy(alpha = if (palette.isClassicUi) 0.22f else 0.14f))
+                .then(
+                    if (palette.isClassicUi) {
+                        Modifier.border(0.9.dp, highlightColor.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -333,18 +345,32 @@ fun ConfettiBurstCanvas(
 ) {
     val progress = remember(eventId) { Animatable(0f) }
 
-    val particles = remember(eventId, primaryAccent, secondaryAccent) {
+    val glassPalette = MaterialTheme.glass
+    val isClassic = glassPalette.isClassicUi
+    val particles = remember(eventId, primaryAccent, secondaryAccent, isClassic) {
         val rng = Random(eventId)
-        val palette = listOf(
-            primaryAccent,
-            secondaryAccent,
-            Color(0xFFFACC15),
-            Color(0xFF34D399),
-            Color(0xFF38BDF8),
-            Color(0xFFFB7185),
-            Color(0xFFF8FAFC),
-        )
-        List(48) { idx ->
+        val palette = if (isClassic) {
+            listOf(
+                primaryAccent,
+                secondaryAccent,
+                Color(0xFFFACC15),
+                Color(0xFF34D399),
+                Color(0xFF38BDF8),
+                Color(0xFFF472B6),
+                Color(0xFFFFFFFF),
+            )
+        } else {
+            listOf(
+                primaryAccent,
+                secondaryAccent,
+                Color(0xFFE5C07B),
+                Color(0xFF63C796),
+                Color(0xFFD8DEE9),
+                Color(0xFFF4F5F7),
+            )
+        }
+        val count = if (isClassic) 48 else 36
+        List(count) { idx ->
             val fromLeft = idx % 2 == 0
             val baseAngleDeg = if (fromLeft) -65f + rng.nextFloat() * 55f else -120f + rng.nextFloat() * 55f
             val angleRad = (baseAngleDeg * PI / 180.0).toFloat()

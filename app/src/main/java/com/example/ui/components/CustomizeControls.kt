@@ -1,9 +1,9 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -65,6 +63,7 @@ import com.example.R
 import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.WidgetCornerStyle
+import com.example.ui.theme.GlassRadius
 import com.example.ui.theme.glass
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -88,10 +87,9 @@ internal fun AppearanceModeSelector(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.pillBackground)
-            .border(0.75.dp, palette.glassBorderSubtle, RoundedCornerShape(12.dp))
-            .padding(3.dp),
+            .clip(RoundedCornerShape(GlassRadius.Small))
+            .background(palette.surfaceVariant)
+            .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         AppearanceTabPill(
@@ -127,11 +125,21 @@ private fun AppearanceTabPill(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
+    val bg by animateColorAsState(
+        targetValue = if (selected) palette.surface else Color.Transparent,
+        animationSpec = tween(160),
+        label = "appearance_tab_bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) accentColor else palette.textSecondary,
+        animationSpec = tween(160),
+        label = "appearance_tab_text",
+    )
     Row(
         modifier = modifier
             .heightIn(min = 42.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) accentColor.copy(alpha = 0.2f) else Color.Transparent)
+            .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -140,16 +148,16 @@ private fun AppearanceTabPill(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            tint = if (selected) accentColor else palette.textMuted,
+            tint = contentColor,
             modifier = Modifier.size(16.dp),
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (selected) accentColor else palette.textMuted,
+            color = if (selected) palette.textPrimary else palette.textSecondary,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -169,27 +177,31 @@ internal fun CustomizeToggleRow(
     onToggle: (Boolean) -> Unit,
 ) {
     val palette = MaterialTheme.glass
-    val rowShape = remember { RoundedCornerShape(14.dp) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(rowShape)
-            .background(if (enabled) accentColor.copy(alpha = 0.1f) else palette.pillBackground)
-            .border(
-                width = 1.dp,
-                color = if (enabled) accentColor.copy(alpha = 0.42f) else palette.glassBorderSubtle,
-                shape = rowShape,
-            )
+            .clip(RoundedCornerShape(GlassRadius.Small))
             .clickable { onToggle(!enabled) }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (enabled) accentColor.copy(alpha = 0.18f) else palette.pillBackground),
+                .size(36.dp)
+                .clip(RoundedCornerShape(GlassRadius.Small))
+                .background(if (enabled) accentColor.copy(alpha = if (palette.isClassicUi) 0.18f else 0.12f) else palette.pillBackground)
+                .then(
+                    if (palette.isClassicUi) {
+                        Modifier.border(
+                            0.85.dp,
+                            if (enabled) accentColor.copy(alpha = 0.55f) else palette.pillBorder,
+                            RoundedCornerShape(GlassRadius.Small),
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -199,23 +211,23 @@ internal fun CustomizeToggleRow(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 8.dp),
+                .padding(end = 12.dp),
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textMuted,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -228,7 +240,7 @@ internal fun CustomizeToggleRow(
                 checkedTrackColor = accentColor,
                 uncheckedThumbColor = palette.textSecondary,
                 uncheckedTrackColor = palette.inactiveSwitchTrack,
-                uncheckedBorderColor = palette.glassBorderSubtle,
+                uncheckedBorderColor = Color.Transparent,
             ),
             modifier = Modifier.testTag(switchTestTag),
         )
@@ -270,13 +282,15 @@ internal fun WidgetTransparencyControl(
         }
     }
 
-    val pillShape = remember { RoundedCornerShape(18.dp) }
+    val pillShape = remember { RoundedCornerShape(GlassRadius.Medium) }
     val pillBg by animateColorAsState(
-        targetValue = if (isScrubbing) palette.dockBackground.copy(alpha = 0.94f) else Color.Transparent,
+        targetValue = if (isScrubbing) palette.dockBackground else Color.Transparent,
+        animationSpec = tween(160),
         label = "transparency_pill_bg",
     )
     val pillBorder by animateColorAsState(
-        targetValue = if (isScrubbing) accentColor.copy(alpha = 0.55f) else Color.Transparent,
+        targetValue = if (isScrubbing) palette.glassBorderSubtle else Color.Transparent,
+        animationSpec = tween(160),
         label = "transparency_pill_border",
     )
     val displayPercent = sliderPosition.roundToInt().coerceIn(0, 100)
@@ -289,7 +303,7 @@ internal fun WidgetTransparencyControl(
             }
             .clip(pillShape)
             .background(pillBg)
-            .border(1.2.dp, pillBorder, pillShape)
+            .border(1.dp, pillBorder, pillShape)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(
@@ -306,24 +320,19 @@ internal fun WidgetTransparencyControl(
                     .weight(1f)
                     .padding(end = 8.dp),
             )
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(accentColor.copy(alpha = 0.16f))
-                    .border(0.75.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    text = "$displayPercent%",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = accentColor,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            Text(
+                text = "$displayPercent%",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = if (isScrubbing) accentColor else palette.textPrimary,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         Slider(
             value = sliderPosition,
@@ -362,9 +371,24 @@ internal fun WidgetTransparencyControl(
                 .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(text = "Solid", style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1)
-            Text(text = "Frosted", style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1)
-            Text(text = "Clear", style = MaterialTheme.typography.labelSmall, color = palette.textMuted, maxLines = 1)
+            Text(
+                text = stringResource(R.string.transparency_solid),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                maxLines = 1,
+            )
+            Text(
+                text = stringResource(R.string.transparency_frosted),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                maxLines = 1,
+            )
+            Text(
+                text = stringResource(R.string.transparency_clear),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textMuted,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -377,11 +401,11 @@ fun ThemePresetStrip(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
 ) {
     val palette = MaterialTheme.glass
-    val pillShape = remember { RoundedCornerShape(16.dp) }
+    val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = contentPadding,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(
             items = GlassThemePreset.entries,
@@ -389,26 +413,27 @@ fun ThemePresetStrip(
         ) { preset ->
             val isSelected = preset == selectedTheme
             val presetAccent = preset.accentColor(palette.isLight)
-            val scale by animateFloatAsState(
-                targetValue = if (isSelected) 1.03f else 1f,
-                animationSpec = spring(dampingRatio = 0.7f),
-                label = "theme_pill_scale",
-            )
-            val borderColor by animateColorAsState(
-                targetValue = if (isSelected) presetAccent else palette.glassBorderSubtle,
-                label = "theme_pill_border",
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) presetAccent.copy(alpha = 0.14f) else palette.pillBackground,
+                animationSpec = tween(160),
+                label = "theme_pill_bg",
             )
 
             Row(
                 modifier = Modifier
-                    .scale(scale)
                     .height(48.dp)
                     .clip(pillShape)
-                    .background(if (isSelected) presetAccent.copy(alpha = 0.14f) else palette.pillBackground)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = borderColor,
-                        shape = pillShape,
+                    .background(bg)
+                    .then(
+                        if (palette.isClassicUi) {
+                            Modifier.border(
+                                width = if (isSelected) 1.2.dp else 0.75.dp,
+                                color = if (isSelected) presetAccent.copy(alpha = 0.75f) else palette.pillBorder,
+                                shape = pillShape,
+                            )
+                        } else {
+                            Modifier
+                        }
                     )
                     .clickable { onSelectTheme(preset) }
                     .padding(horizontal = 14.dp)
@@ -424,7 +449,9 @@ fun ThemePresetStrip(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = preset.displayName,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                     color = if (isSelected) palette.textPrimary else palette.textSecondary,
                     maxLines = 1,
                     softWrap = false,
@@ -443,21 +470,26 @@ internal fun CornerTargetTab(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
+    val bg by animateColorAsState(
+        targetValue = if (selected) palette.surface else Color.Transparent,
+        animationSpec = tween(160),
+        label = "corner_target_bg",
+    )
     Box(
         modifier = modifier
             .height(38.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(if (selected) accentColor.copy(alpha = 0.2f) else Color.Transparent)
+            .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (selected) accentColor else palette.textMuted,
+            color = if (selected) accentColor else palette.textSecondary,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -476,22 +508,34 @@ internal fun CornerStylePill(
     val palette = MaterialTheme.glass
     val pillRadius by animateDpAsState(
         targetValue = (cornerStyle.outerCornerDp / 2f).coerceIn(3.dp, 12.dp),
+        animationSpec = tween(160),
         label = "corner_pill_preview",
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accentColor else palette.glassBorderSubtle,
-        label = "corner_pill_border",
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) accentColor.copy(alpha = 0.14f) else palette.pillBackground,
+        animationSpec = tween(160),
+        label = "corner_pill_bg",
     )
-    val pillShape = remember { RoundedCornerShape(12.dp) }
+    val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
 
     Column(
         modifier = modifier
-            .height(54.dp)
+            .height(56.dp)
             .clip(pillShape)
-            .background(if (isSelected) accentColor.copy(alpha = 0.14f) else palette.pillBackground)
-            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, pillShape)
+            .background(bg)
+            .then(
+                if (palette.isClassicUi) {
+                    Modifier.border(
+                        width = if (isSelected) 1.1.dp else 0.75.dp,
+                        color = if (isSelected) accentColor.copy(alpha = 0.68f) else palette.pillBorder,
+                        shape = pillShape,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp, horizontal = 2.dp)
+            .padding(vertical = 6.dp, horizontal = 4.dp)
             .testTag("corner_style_${cornerStyle.id}"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -500,7 +544,7 @@ internal fun CornerStylePill(
             modifier = Modifier
                 .size(16.dp)
                 .border(
-                    width = 1.6.dp,
+                    width = 1.5.dp,
                     color = if (isSelected) accentColor else palette.textSecondary,
                     shape = RoundedCornerShape(pillRadius),
                 ),
@@ -508,7 +552,9 @@ internal fun CornerStylePill(
         Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = cornerStyle.displayName,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
             color = if (isSelected) palette.textPrimary else palette.textSecondary,
             maxLines = 1,
             softWrap = false,
@@ -526,19 +572,30 @@ internal fun StrikeoutStylePill(
     modifier: Modifier = Modifier,
 ) {
     val palette = MaterialTheme.glass
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accentColor else palette.glassBorderSubtle,
-        label = "strike_pill_border",
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) accentColor.copy(alpha = 0.14f) else palette.pillBackground,
+        animationSpec = tween(160),
+        label = "strike_pill_bg",
     )
     val strokeColor = if (isSelected) accentColor else palette.textSecondary
-    val pillShape = remember { RoundedCornerShape(12.dp) }
+    val pillShape = remember { RoundedCornerShape(GlassRadius.Small) }
 
     Column(
         modifier = modifier
             .height(56.dp)
             .clip(pillShape)
-            .background(if (isSelected) accentColor.copy(alpha = 0.14f) else palette.pillBackground)
-            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, pillShape)
+            .background(bg)
+            .then(
+                if (palette.isClassicUi) {
+                    Modifier.border(
+                        width = if (isSelected) 1.1.dp else 0.75.dp,
+                        color = if (isSelected) accentColor.copy(alpha = 0.68f) else palette.pillBorder,
+                        shape = pillShape,
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 7.dp)
             .testTag("strikeout_style_${strikeStyle.id}"),
@@ -547,16 +604,16 @@ internal fun StrikeoutStylePill(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
+                .fillMaxWidth(0.68f)
                 .height(14.dp)
                 .drawWithCache {
                     val midY = size.height / 2f
-                    val strokeWidthPx = 1.8.dp.toPx()
+                    val strokeWidthPx = 1.7.dp.toPx()
                     val cachedPath = when (strikeStyle) {
                         StrikeoutStyle.REGULAR -> null
                         StrikeoutStyle.SQUIGGLY -> Path().apply {
                             val waveLength = 8.dp.toPx()
-                            val amp = 2.6.dp.toPx()
+                            val amp = 2.4.dp.toPx()
                             moveTo(0f, midY)
                             var x = 2f
                             while (x <= size.width) {
@@ -566,7 +623,7 @@ internal fun StrikeoutStylePill(
                         }
                         StrikeoutStyle.ZIGZAG -> Path().apply {
                             val step = 4.5.dp.toPx()
-                            val amp = 2.8.dp.toPx()
+                            val amp = 2.5.dp.toPx()
                             moveTo(0f, midY)
                             var x = step
                             var up = true
@@ -607,7 +664,9 @@ internal fun StrikeoutStylePill(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = strikeStyle.displayName,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
             color = if (isSelected) palette.textPrimary else palette.textSecondary,
             maxLines = 1,
             softWrap = false,

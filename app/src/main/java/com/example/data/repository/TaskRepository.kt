@@ -177,6 +177,11 @@ class TaskRepository(
         syncWidgets()
     }
 
+    suspend fun setUseClassicUi(useClassic: Boolean) {
+        preferencesStore.setUseClassicUi(useClassic)
+        syncWidgets()
+    }
+
     private suspend fun syncWidgets() {
         withContext(Dispatchers.IO) {
             syncDirty.set(true)

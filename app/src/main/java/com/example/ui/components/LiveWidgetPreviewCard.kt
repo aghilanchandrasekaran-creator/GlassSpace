@@ -45,6 +45,8 @@ import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.TaskTag
 import com.example.model.WidgetCornerStyle
+import com.example.ui.theme.GlassRadius
+import com.example.ui.theme.GlassSpacing
 import com.example.ui.theme.glass
 
 @Composable
@@ -68,12 +70,12 @@ fun LiveWidgetPreviewCard(
     val activeCorner = if (isMinimized) minimizedCornerStyle else expandedCornerStyle
     val outerCornerDp by animateDpAsState(
         targetValue = activeCorner.outerCornerDp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "preview_outer_corner",
     )
     val innerCornerDp by animateDpAsState(
         targetValue = activeCorner.innerCornerDp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "preview_inner_corner",
     )
 
@@ -84,7 +86,7 @@ fun LiveWidgetPreviewCard(
         label = "preview_fill_alpha",
     )
     val animatedBorder by animateColorAsState(
-        targetValue = theme.borderColor(palette.isLight),
+        targetValue = theme.borderColor(palette.isLight, isClassicUi = palette.isClassicUi),
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "preview_border",
     )
@@ -93,7 +95,9 @@ fun LiveWidgetPreviewCard(
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "preview_accent",
     )
-    val animatedFill = theme.glassFillColor(palette.isLight).copy(alpha = animatedFillAlpha)
+    val animatedFill = theme.glassFillColor(palette.isLight, isClassicUi = palette.isClassicUi)
+        .copy(alpha = animatedFillAlpha)
+    val frameBorderWidth = if (palette.isClassicUi) 1.4.dp else 0.85.dp
 
     val activeCount = remember(tasks) { tasks.count { !it.isCompleted } }
     val previewTasks = remember(tasks, showCompletedInWidget) {
@@ -102,19 +106,10 @@ fun LiveWidgetPreviewCard(
     val shape = RoundedCornerShape(outerCornerDp)
     val innerShape = RoundedCornerShape(innerCornerDp)
 
-    val surfaceSheenBrush = remember(animatedAccent) {
-        Brush.verticalGradient(
-            colors = listOf(
-                animatedAccent.copy(alpha = 0.13f),
-                Color.Transparent,
-            )
-        )
-    }
-
     if (isMinimized) {
         Column(
             modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(GlassSpacing.Sm),
         ) {
             if (previewTasks.isEmpty()) {
                 Row(
@@ -122,35 +117,37 @@ fun LiveWidgetPreviewCard(
                         .fillMaxWidth()
                         .clip(shape)
                         .background(animatedFill)
-                        .background(surfaceSheenBrush)
-                        .border(width = 1.4.dp, color = animatedBorder, shape = shape)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .border(width = frameBorderWidth, color = animatedBorder, shape = shape)
+                        .padding(horizontal = GlassSpacing.Lg, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(4.dp)
-                            .height(24.dp)
+                            .width(3.dp)
+                            .height(22.dp)
                             .clip(CircleShape)
                             .background(animatedAccent),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(GlassSpacing.Md))
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp),
+                            .padding(end = GlassSpacing.Sm),
                     ) {
                         Text(
-                            text = "No tasks yet",
+                            text = stringResource(R.string.preview_no_tasks),
                             style = MaterialTheme.typography.titleMedium,
                             color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "TAP + TO ADD",
+                            text = stringResource(
+                                if (palette.isClassicUi) R.string.classic_preview_tap_plus_add
+                                else R.string.preview_tap_plus_add
+                            ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = animatedAccent,
+                            color = if (palette.isClassicUi) animatedAccent else palette.textSecondary,
                             maxLines = 1,
                         )
                     }
@@ -169,14 +166,13 @@ fun LiveWidgetPreviewCard(
                                 .fillMaxWidth()
                                 .clip(shape)
                                 .background(animatedFill)
-                                .background(surfaceSheenBrush)
-                                .border(width = 1.4.dp, color = animatedBorder, shape = shape)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .border(width = frameBorderWidth, color = animatedBorder, shape = shape)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .clickable { onToggleTask(task.id) },
                                 contentAlignment = Alignment.Center,
@@ -187,7 +183,6 @@ fun LiveWidgetPreviewCard(
                                     celebrationEnabled = celebrationEnabled,
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
                             val taskTagColor = if (task.tag != TaskTag.NONE) {
                                 task.tag.displayColor(palette.isLight)
                             } else {
@@ -197,7 +192,7 @@ fun LiveWidgetPreviewCard(
                                 Box(
                                     modifier = Modifier
                                         .width(3.dp)
-                                        .height(16.dp)
+                                        .height(14.dp)
                                         .clip(CircleShape)
                                         .background(taskTagColor),
                                 )
@@ -208,13 +203,13 @@ fun LiveWidgetPreviewCard(
                                     .weight(1f)
                                     .clickable { onEditTask(task.id) }
                                     .horizontalScroll(rememberScrollState())
-                                    .padding(start = 2.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    .padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
                             ) {
                                 StrikeoutTaskTitle(
                                     text = task.title,
                                     isCompleted = task.isCompleted,
                                     strikeoutStyle = strikeoutStyle,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = if (task.isCompleted) palette.textMuted else palette.textPrimary,
                                     strikeColor = taskTagColor,
                                     celebrationEnabled = celebrationEnabled,
@@ -233,10 +228,10 @@ fun LiveWidgetPreviewCard(
                 }
                 if (previewTasks.size > 3) {
                     Text(
-                        text = "+${previewTasks.size - 3} more stacked bars on home screen",
+                        text = stringResource(R.string.preview_more_stacked, previewTasks.size - 3),
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textMuted,
-                        modifier = Modifier.padding(start = 10.dp),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
@@ -248,10 +243,20 @@ fun LiveWidgetPreviewCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(animatedFill)
-            .background(surfaceSheenBrush)
-            .border(width = 1.4.dp, color = animatedBorder, shape = shape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(
+                if (palette.isClassicUi) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.glassSheenTop.copy(alpha = (if (palette.isLight) 0.45f else 0.14f) * animatedFillAlpha),
+                            animatedFill,
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(colors = listOf(animatedFill, animatedFill))
+                }
+            )
+            .border(width = frameBorderWidth, color = animatedBorder, shape = shape)
+            .padding(horizontal = GlassSpacing.Lg, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -260,16 +265,18 @@ fun LiveWidgetPreviewCard(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp)
+                    .height(48.dp)
                     .clip(innerShape)
                     .background(palette.pillBackground)
-                    .border(
-                        width = 0.75.dp,
-                        color = animatedBorder.copy(alpha = 0.55f),
-                        shape = innerShape,
+                    .then(
+                        if (palette.isClassicUi) {
+                            Modifier.border(0.85.dp, palette.pillBorder, innerShape)
+                        } else {
+                            Modifier
+                        }
                     )
                     .clickable(onClick = onQuickAddClick)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 14.dp)
                     .testTag("preview_quick_add_button"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -281,7 +288,7 @@ fun LiveWidgetPreviewCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Add a task…",
+                    text = stringResource(R.string.widget_add_task_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -290,19 +297,34 @@ fun LiveWidgetPreviewCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (activeCount == 0) "ALL CLEAR" else "$activeCount LEFT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = animatedAccent,
+                    text = if (activeCount == 0) {
+                        stringResource(
+                            if (palette.isClassicUi) R.string.classic_preview_all_clear
+                            else R.string.preview_all_clear
+                        )
+                    } else {
+                        stringResource(
+                            if (palette.isClassicUi) R.string.classic_preview_left_count
+                            else R.string.preview_left_count,
+                            activeCount,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = when {
+                        activeCount == 0 -> palette.success
+                        palette.isClassicUi -> animatedAccent
+                        else -> palette.textSecondary
+                    },
                     maxLines = 1,
                 )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(GlassRadius.Small))
                     .clickable(onClick = onToggleMinimized)
                     .testTag("preview_minimize_toggle"),
                 contentAlignment = Alignment.Center,
@@ -310,43 +332,33 @@ fun LiveWidgetPreviewCard(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(palette.pillBackground)
-                        .border(
-                            width = 0.85.dp,
-                            color = palette.pillBorder,
-                            shape = RoundedCornerShape(11.dp),
-                        ),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.pillBackground),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_ui_expand_less),
                         contentDescription = stringResource(R.string.cd_minimize_widget),
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(19.dp),
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
         }
 
-        Column(modifier = Modifier.padding(top = 12.dp)) {
+        Column(modifier = Modifier.padding(top = GlassSpacing.Md)) {
             if (previewTasks.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(innerShape)
                         .background(palette.pillBackground)
-                        .border(
-                            width = 0.85.dp,
-                            color = palette.pillBorder,
-                            shape = innerShape,
-                        )
                         .clickable(onClick = onQuickAddClick)
-                        .padding(vertical = 18.dp, horizontal = 16.dp),
+                        .padding(vertical = 18.dp, horizontal = GlassSpacing.Lg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "Tap above to add your first home screen note",
+                        text = stringResource(R.string.preview_empty_tasks_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary,
                         maxLines = 2,
@@ -354,7 +366,7 @@ fun LiveWidgetPreviewCard(
                     )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     previewTasks.take(3).forEach { task ->
                         key(task.id) {
                             Row(
@@ -362,17 +374,19 @@ fun LiveWidgetPreviewCard(
                                     .fillMaxWidth()
                                     .clip(innerShape)
                                     .background(palette.pillBackground)
-                                    .border(
-                                        width = 0.85.dp,
-                                        color = palette.pillBorder,
-                                        shape = innerShape,
+                                    .then(
+                                        if (palette.isClassicUi) {
+                                            Modifier.border(0.75.dp, palette.pillBorder, innerShape)
+                                        } else {
+                                            Modifier
+                                        }
                                     )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
                                         .clickable { onToggleTask(task.id) },
                                     contentAlignment = Alignment.Center,
@@ -392,18 +406,18 @@ fun LiveWidgetPreviewCard(
                                     Box(
                                         modifier = Modifier
                                             .width(3.dp)
-                                            .height(16.dp)
+                                            .height(14.dp)
                                             .clip(CircleShape)
                                             .background(taskTagColor),
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                 }
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clickable { onEditTask(task.id) }
                                         .horizontalScroll(rememberScrollState())
-                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        .padding(vertical = 10.dp, horizontal = 2.dp),
                                 ) {
                                     StrikeoutTaskTitle(
                                         text = task.title,
@@ -420,7 +434,7 @@ fun LiveWidgetPreviewCard(
                     }
                     if (previewTasks.size > 3) {
                         Text(
-                            text = "+${previewTasks.size - 3} more scrollable on home screen",
+                            text = stringResource(R.string.preview_more_scrollable, previewTasks.size - 3),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.textMuted,
                             modifier = Modifier.padding(start = 6.dp, top = 2.dp),
@@ -443,8 +457,8 @@ private fun PreviewActionButtons(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(GlassRadius.Small))
                 .clickable(onClick = onToggleMinimized)
                 .testTag("preview_minimize_toggle"),
             contentAlignment = Alignment.Center,
@@ -452,13 +466,8 @@ private fun PreviewActionButtons(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(palette.pillBackground)
-                    .border(
-                        width = 0.85.dp,
-                        color = palette.pillBorder,
-                        shape = RoundedCornerShape(11.dp),
-                    ),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.pillBackground),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -468,18 +477,16 @@ private fun PreviewActionButtons(
                     contentDescription = stringResource(
                         if (isMinimized) R.string.cd_maximize_widget else R.string.cd_minimize_widget
                     ),
-                    tint = palette.textPrimary,
-                    modifier = Modifier.size(19.dp),
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
-
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .size(48.dp)
+                .clip(RoundedCornerShape(GlassRadius.Small))
                 .clickable(onClick = onQuickAddClick)
                 .testTag("preview_quick_add_button"),
             contentAlignment = Alignment.Center,
@@ -487,20 +494,15 @@ private fun PreviewActionButtons(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(animatedAccent.copy(alpha = 0.18f))
-                    .border(
-                        width = 0.85.dp,
-                        color = animatedAccent.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(11.dp),
-                    ),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(animatedAccent.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_ui_add),
                     contentDescription = stringResource(R.string.cd_add_task),
                     tint = animatedAccent,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

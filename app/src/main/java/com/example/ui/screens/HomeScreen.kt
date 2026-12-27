@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -60,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -87,6 +88,9 @@ import com.example.ui.components.CustomizeSectionCard
 import com.example.ui.components.FloatingQuickAddDock
 import com.example.ui.components.LiveWidgetPreviewCard
 import com.example.ui.components.TaskItemCard
+import com.example.ui.components.UiStyleToggleButton
+import com.example.ui.theme.GlassRadius
+import com.example.ui.theme.GlassSpacing
 import com.example.ui.theme.glass
 import com.example.ui.viewmodel.GlassNoteUiState
 import com.example.util.LauncherIconManager
@@ -117,6 +121,7 @@ fun HomeScreen(
     onToggleCompletionSound: (Boolean) -> Unit,
     onToggleWidgetMinimized: () -> Unit,
     onToggleShowCompletedInWidget: (Boolean) -> Unit,
+    onSetUseClassicUi: (Boolean) -> Unit = {},
     onLaunchQuickAddOverlay: () -> Unit,
     onTransparencyPeekChanged: (Boolean) -> Unit = {},
 ) {
@@ -143,7 +148,7 @@ fun HomeScreen(
 
     val chromeAlpha by animateFloatAsState(
         targetValue = if (isScrubbingTransparency) 0f else 1f,
-        animationSpec = tween(durationMillis = if (isScrubbingTransparency) 160 else 240),
+        animationSpec = tween(durationMillis = if (isScrubbingTransparency) 150 else 210),
         label = "home_chrome_alpha",
     )
 
@@ -182,15 +187,13 @@ fun HomeScreen(
     }
 
     val activePreset = uiState.preferences.themePreset
-    val animatedGlow by animateColorAsState(
-        targetValue = activePreset.accentGlowColor(isLightMode),
-        animationSpec = spring(stiffness = Spring.StiffnessVeryLow),
-        label = "ambient_glow",
-    )
     val animatedAccent by animateColorAsState(
         targetValue = activePreset.accentColor(isLightMode),
+        animationSpec = tween(durationMillis = 180),
         label = "screen_accent",
     )
+
+    val isClassicUi = palette.isClassicUi
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -211,305 +214,423 @@ fun HomeScreen(
                 .background(palette.canvasBackground.copy(alpha = chromeAlpha)),
             contentAlignment = Alignment.TopCenter,
         ) {
-            // Subtle ambient radial glass aura matching selected theme color
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = chromeAlpha }
-                    .drawWithCache {
-                        val glowCenter = Offset(size.width * 0.25f, size.height * 0.08f)
-                        val glowRadius = size.maxDimension * 0.55f
-                        val glowBrush = Brush.radialGradient(
-                            colors = listOf(animatedGlow, Color.Transparent),
-                            center = glowCenter,
-                            radius = glowRadius,
-                        )
-                        onDrawBehind {
-                            drawCircle(
-                                brush = glowBrush,
-                                radius = glowRadius,
-                                center = glowCenter,
+            if (isClassicUi) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = chromeAlpha }
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    activePreset.accentGlowColor(isLightMode, isClassicUi = true),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(140f, 120f),
+                                radius = 780f,
                             )
-                        }
-                    },
-            )
-
+                        ),
+                )
+            }
             Column(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.statusBars),
             ) {
-                // Top Minimal Header with generous spacing
+                // 1. Calm editorial header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer { alpha = chromeAlpha }
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 14.dp),
+                        .padding(
+                            start = GlassSpacing.Screen,
+                            end = GlassSpacing.Screen,
+                            top = GlassSpacing.Lg,
+                            bottom = GlassSpacing.Md,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 12.dp),
+                            .padding(end = GlassSpacing.Sm),
                     ) {
                         Text(
                             text = stringResource(R.string.nav_tasks),
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = if (isClassicUi) {
+                                MaterialTheme.typography.headlineMedium
+                            } else {
+                                MaterialTheme.typography.displaySmall
+                            },
                             color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val statusText = if (isClassicUi) {
+                            when {
+                                uiState.tasks.isEmpty() || uiState.activeCount == 0 ->
+                                    stringResource(R.string.classic_tasks_all_complete)
+                                uiState.activeCount == 1 ->
+                                    stringResource(R.string.classic_tasks_active_one)
+                                else ->
+                                    stringResource(R.string.classic_tasks_active_count, uiState.activeCount)
+                            }
+                        } else {
+                            when {
+                                uiState.tasks.isEmpty() -> stringResource(R.string.tasks_all_complete)
+                                uiState.activeCount == 0 -> stringResource(R.string.tasks_all_complete)
+                                uiState.completedCount > 0 -> stringResource(
+                                    R.string.tasks_done_of_total,
+                                    uiState.completedCount,
+                                    uiState.tasks.size,
+                                )
+                                uiState.activeCount == 1 -> stringResource(R.string.tasks_active_one)
+                                else -> stringResource(R.string.tasks_active_count, uiState.activeCount)
+                            }
+                        }
                         Text(
-                            text = when (uiState.activeCount) {
-                                0 -> "ALL TASKS COMPLETE"
-                                1 -> "1 ACTIVE TASK"
-                                else -> "${uiState.activeCount} ACTIVE TASKS"
+                            text = statusText,
+                            style = if (isClassicUi) {
+                                MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                )
+                            } else {
+                                MaterialTheme.typography.bodyMedium.copy(
+                                    fontFeatureSettings = "tnum",
+                                )
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = animatedAccent,
+                            color = if (isClassicUi) animatedAccent else palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
 
-                    // One-tap Pin Home Screen Widget button
                     Row(
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(palette.glassSurface)
-                            .border(
-                                1.dp,
-                                activePreset.borderColor(isLightMode),
-                                RoundedCornerShape(16.dp),
-                            )
-                            .clickable {
-                                requestPinWidget(
-                                    context = context,
-                                    onFeedback = { message ->
-                                        scope.launch { snackbarHostState.showSnackbar(message) }
-                                    },
-                                )
-                            }
-                            .padding(horizontal = 14.dp)
-                            .testTag("pin_widget_button"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_widgets),
-                            contentDescription = stringResource(R.string.action_pin_widget),
-                            tint = animatedAccent,
-                            modifier = Modifier.size(17.dp),
+                        UiStyleToggleButton(
+                            useClassicUi = isClassicUi,
+                            accentColor = animatedAccent,
+                            onToggle = { onSetUseClassicUi(!isClassicUi) },
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.action_pin_widget),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+
+                        val pinShape = RoundedCornerShape(if (isClassicUi) 24.dp else GlassRadius.Small)
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(pinShape)
+                                .background(
+                                    if (isClassicUi) animatedAccent.copy(alpha = 0.14f) else palette.surface
+                                )
+                                .border(
+                                    width = if (isClassicUi) 1.dp else 0.75.dp,
+                                    color = if (isClassicUi) animatedAccent.copy(alpha = 0.58f) else palette.glassBorderSubtle,
+                                    shape = pinShape,
+                                )
+                                .clickable {
+                                    requestPinWidget(
+                                        context = context,
+                                        onFeedback = { message ->
+                                            scope.launch { snackbarHostState.showSnackbar(message) }
+                                        },
+                                    )
+                                }
+                                .padding(horizontal = 10.dp)
+                                .testTag("pin_widget_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_widgets),
+                                contentDescription = stringResource(R.string.action_pin_widget),
+                                tint = if (isClassicUi) animatedAccent else palette.textSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.action_pin_widget_short),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isClassicUi) animatedAccent else palette.textPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
 
-                // Scrollable Workspace (never overlapped by bottom input dock!)
+                // Scrollable workspace — tasks first, widget preview & customize below
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
+                    contentPadding = PaddingValues(top = GlassSpacing.Xs, bottom = GlassSpacing.Section),
                 ) {
-                    // Live Interactive Widget Preview + Show Completed Switch
-                    item(key = "widget_preview") {
-                        Column(
-                            modifier = Modifier
-                                .padding(horizontal = 20.dp)
-                                .graphicsLayer { alpha = chromeAlpha },
-                        ) {
-                            LiveWidgetPreviewCard(
-                                theme = activePreset,
+                    if (isClassicUi) {
+                        // Classic layout order: Widget Preview -> Show Completed Box -> Customize -> Checklist & Tasks
+                        item(key = "classic_widget_preview") {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = GlassSpacing.Screen)
+                                    .padding(top = GlassSpacing.Xs)
+                                    .graphicsLayer { alpha = chromeAlpha },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.classic_section_widget_preview),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = animatedAccent,
+                                    modifier = Modifier.padding(bottom = GlassSpacing.Sm),
+                                )
+                                LiveWidgetPreviewCard(
+                                    theme = activePreset,
+                                    widgetTransparency = uiState.preferences.widgetTransparency,
+                                    minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
+                                    expandedCornerStyle = uiState.preferences.expandedCornerStyle,
+                                    strikeoutStyle = uiState.preferences.strikeoutStyle,
+                                    tasks = uiState.tasks,
+                                    isMinimized = uiState.preferences.isWidgetMinimized,
+                                    showCompletedInWidget = uiState.preferences.showCompletedInWidget,
+                                    celebrationEnabled = celebrationEnabled,
+                                    onToggleMinimized = onToggleWidgetMinimized,
+                                    onToggleTask = handleToggleTask,
+                                    onEditTask = onEditTask,
+                                    onQuickAddClick = onLaunchQuickAddOverlay,
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.Md))
+                                val boxShape = RoundedCornerShape(16.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(boxShape)
+                                        .background(palette.glassSurface)
+                                        .border(1.dp, activePreset.borderColor(isLightMode, isClassicUi = true).copy(alpha = 0.42f), boxShape)
+                                        .clickable {
+                                            onToggleShowCompletedInWidget(!uiState.preferences.showCompletedInWidget)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = GlassSpacing.Md),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.show_completed_in_widget),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = palette.textPrimary,
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.show_completed_in_widget_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = uiState.preferences.showCompletedInWidget,
+                                        onCheckedChange = onToggleShowCompletedInWidget,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = activePreset.badgeTextColor(isLightMode),
+                                            checkedTrackColor = animatedAccent,
+                                            uncheckedThumbColor = palette.textSecondary,
+                                            uncheckedTrackColor = palette.inactiveSwitchTrack,
+                                            uncheckedBorderColor = palette.glassBorderSubtle,
+                                        ),
+                                        modifier = Modifier.testTag("toggle_show_completed_chip"),
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "classic_customize_section") {
+                            Spacer(modifier = Modifier.height(GlassSpacing.Md))
+                            CustomizeSectionCard(
+                                selectedTheme = activePreset,
+                                isLightMode = isLightMode,
                                 widgetTransparency = uiState.preferences.widgetTransparency,
                                 minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
                                 expandedCornerStyle = uiState.preferences.expandedCornerStyle,
                                 strikeoutStyle = uiState.preferences.strikeoutStyle,
-                                tasks = uiState.tasks,
-                                isMinimized = uiState.preferences.isWidgetMinimized,
-                                showCompletedInWidget = uiState.preferences.showCompletedInWidget,
-                                celebrationEnabled = celebrationEnabled,
-                                onToggleMinimized = onToggleWidgetMinimized,
-                                onToggleTask = handleToggleTask,
-                                onEditTask = onEditTask,
-                                onQuickAddClick = onLaunchQuickAddOverlay,
+                                completionCelebrationEnabled = celebrationEnabled,
+                                strikeoutVibrationEnabled = vibrationEnabled,
+                                completionSoundEnabled = soundEnabled,
+                                isScrubbingTransparency = isScrubbingTransparency,
+                                chromeAlpha = chromeAlpha,
+                                onSelectTheme = onSelectTheme,
+                                onSetLightMode = onSetLightMode,
+                                onSelectTransparency = onSelectTransparency,
+                                onTransparencyScrubChanged = { scrubbing, live ->
+                                    isScrubbingTransparency = scrubbing
+                                    scrubPreviewPercent = live
+                                },
+                                onTransparencyBoundsYChanged = { centerY ->
+                                    sliderCenterY = centerY
+                                },
+                                onSelectMinimizedCornerStyle = onSelectMinimizedCornerStyle,
+                                onSelectExpandedCornerStyle = onSelectExpandedCornerStyle,
+                                onSelectStrikeoutStyle = onSelectStrikeoutStyle,
+                                onToggleCompletionCelebration = onToggleCompletionCelebration,
+                                onToggleStrikeoutVibration = onToggleStrikeoutVibration,
+                                onToggleCompletionSound = onToggleCompletionSound,
                             )
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(palette.glassSurface)
-                                    .border(1.dp, palette.glassBorderSubtle, RoundedCornerShape(16.dp))
-                                    .clickable {
-                                        onToggleShowCompletedInWidget(
-                                            !uiState.preferences.showCompletedInWidget
-                                        )
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Show completed",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 12.dp),
-                                )
-                                Switch(
-                                    checked = uiState.preferences.showCompletedInWidget,
-                                    onCheckedChange = onToggleShowCompletedInWidget,
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = activePreset.badgeTextColor(isLightMode),
-                                        checkedTrackColor = animatedAccent,
-                                        uncheckedThumbColor = palette.textSecondary,
-                                        uncheckedTrackColor = palette.inactiveSwitchTrack,
-                                        uncheckedBorderColor = palette.glassBorderSubtle,
-                                    ),
-                                    modifier = Modifier.testTag("toggle_show_completed_chip"),
-                                )
-                            }
                         }
-                    }
 
-                    // Dedicated Customize Section (replaces Sticky Theme strip)
-                    item(key = "customize_section") {
-                        Spacer(modifier = Modifier.height(18.dp))
-                        CustomizeSectionCard(
-                            selectedTheme = activePreset,
-                            isLightMode = isLightMode,
-                            widgetTransparency = uiState.preferences.widgetTransparency,
-                            minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
-                            expandedCornerStyle = uiState.preferences.expandedCornerStyle,
-                            strikeoutStyle = uiState.preferences.strikeoutStyle,
-                            completionCelebrationEnabled = celebrationEnabled,
-                            strikeoutVibrationEnabled = vibrationEnabled,
-                            completionSoundEnabled = soundEnabled,
-                            isScrubbingTransparency = isScrubbingTransparency,
-                            chromeAlpha = chromeAlpha,
-                            onSelectTheme = onSelectTheme,
-                            onSetLightMode = onSetLightMode,
-                            onSelectTransparency = onSelectTransparency,
-                            onTransparencyScrubChanged = { scrubbing, live ->
-                                isScrubbingTransparency = scrubbing
-                                scrubPreviewPercent = live
-                            },
-                            onTransparencyBoundsYChanged = { centerY ->
-                                sliderCenterY = centerY
-                            },
-                            onSelectMinimizedCornerStyle = onSelectMinimizedCornerStyle,
-                            onSelectExpandedCornerStyle = onSelectExpandedCornerStyle,
-                            onSelectStrikeoutStyle = onSelectStrikeoutStyle,
-                            onToggleCompletionCelebration = onToggleCompletionCelebration,
-                            onToggleStrikeoutVibration = onToggleStrikeoutVibration,
-                            onToggleCompletionSound = onToggleCompletionSound,
-                        )
-                        Spacer(modifier = Modifier.height(22.dp))
-                    }
-
-                    // Checklist Section Header + Category Filters
-                    item(key = "tasks_header") {
-                        Column(modifier = Modifier.graphicsLayer { alpha = chromeAlpha }) {
-                            Row(
+                        item(key = "classic_tasks_header") {
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 22.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(top = GlassSpacing.Lg)
+                                    .graphicsLayer { alpha = chromeAlpha },
                             ) {
-                            Text(
-                                text = "CHECKLIST",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textMuted,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AnimatedVisibility(
-                                visible = uiState.completedCount > 0,
-                                enter = fadeIn(),
-                                exit = fadeOut(),
-                            ) {
-                                TextButton(
-                                    onClick = onClearCompleted,
+                                Row(
                                     modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("clear_completed_button"),
+                                        .fillMaxWidth()
+                                        .padding(horizontal = GlassSpacing.Screen),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.action_clear_done),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = stringResource(R.string.classic_section_checklist),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = animatedAccent,
+                                        modifier = Modifier.weight(1f),
                                     )
+                                    AnimatedVisibility(
+                                        visible = uiState.completedCount > 0,
+                                        enter = fadeIn(tween(160)),
+                                        exit = fadeOut(tween(140)),
+                                    ) {
+                                        TextButton(
+                                            onClick = onClearCompleted,
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("clear_completed_button"),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.action_clear_done),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = animatedAccent,
+                                            )
+                                        }
+                                    }
                                 }
+                                CategoryFilterBar(
+                                    selectedTag = uiState.selectedFilterTag,
+                                    totalCount = uiState.tasks.size,
+                                    tagCounts = uiState.tagCounts,
+                                    themeAccent = animatedAccent,
+                                    onSelectFilter = { tag ->
+                                        onSelectFilterTag(tag)
+                                        draftTagId = (tag ?: TaskTag.NONE).id
+                                    },
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.Xs))
                             }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        CategoryFilterBar(
-                            selectedTag = uiState.selectedFilterTag,
-                            totalCount = uiState.tasks.size,
-                            tagCounts = uiState.tagCounts,
-                            themeAccent = animatedAccent,
-                            onSelectFilter = { tag ->
-                                onSelectFilterTag(tag)
-                                draftTagId = (tag ?: TaskTag.NONE).id
-                            },
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    } else {
+                        // Quiet Premium layout order: Category filter strip & checklist first
+                        item(key = "tasks_header") {
+                            Column(modifier = Modifier.graphicsLayer { alpha = chromeAlpha }) {
+                                CategoryFilterBar(
+                                    selectedTag = uiState.selectedFilterTag,
+                                    totalCount = uiState.tasks.size,
+                                    tagCounts = uiState.tagCounts,
+                                    themeAccent = animatedAccent,
+                                    onSelectFilter = { tag ->
+                                        onSelectFilterTag(tag)
+                                        draftTagId = (tag ?: TaskTag.NONE).id
+                                    },
+                                )
+                                Spacer(modifier = Modifier.height(GlassSpacing.Sm))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = GlassSpacing.Screen),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.section_checklist),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = palette.textSecondary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    AnimatedVisibility(
+                                        visible = uiState.completedCount > 0,
+                                        enter = fadeIn(tween(160)),
+                                        exit = fadeOut(tween(140)),
+                                    ) {
+                                        TextButton(
+                                            onClick = onClearCompleted,
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("clear_completed_button"),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.action_clear_done),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = animatedAccent,
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(GlassSpacing.Xs))
+                            }
                         }
                     }
 
-                    // Empty State or Filtered Task Items
+                    // Active tasks list (shared data/actions; classic uses bordered empty card)
                     if (uiState.isLoaded && uiState.tasks.isEmpty()) {
                         item(key = "empty_state") {
+                            val emptyShape = RoundedCornerShape(GlassRadius.Medium)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer { alpha = chromeAlpha }
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(palette.glassSurface)
-                                    .border(1.dp, palette.glassBorderSubtle, RoundedCornerShape(22.dp))
-                                    .padding(vertical = 30.dp, horizontal = 24.dp),
+                                    .padding(horizontal = GlassSpacing.Screen, vertical = if (isClassicUi) 8.dp else 28.dp)
+                                    .then(
+                                        if (isClassicUi) {
+                                            Modifier
+                                                .clip(emptyShape)
+                                                .background(palette.glassSurface)
+                                                .border(1.dp, activePreset.borderColor(isLightMode, isClassicUi = true).copy(alpha = 0.42f), emptyShape)
+                                                .padding(vertical = 24.dp, horizontal = 16.dp)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(activePreset.accentGlowColor(isLightMode)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_ui_layers),
-                                        contentDescription = null,
-                                        tint = animatedAccent,
-                                        modifier = Modifier.size(24.dp),
-                                    )
+                                if (isClassicUi) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape)
+                                            .background(animatedAccent.copy(alpha = 0.16f))
+                                            .border(1.dp, animatedAccent.copy(alpha = 0.55f), CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_ui_tasks),
+                                            contentDescription = null,
+                                            tint = animatedAccent,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
                                 }
-                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
-                                    text = "A clean slate",
+                                    text = stringResource(R.string.tasks_empty_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.textPrimary,
+                                    textAlign = TextAlign.Center,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Add a task below or pin the Tasks widget to your home screen for instant check-offs.",
+                                    text = stringResource(R.string.tasks_empty_body),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.textSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(max = 280.dp),
                                 )
                             }
                         }
@@ -520,25 +641,30 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer { alpha = chromeAlpha }
-                                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(palette.glassSurface)
-                                    .border(1.dp, palette.glassBorderSubtle, RoundedCornerShape(22.dp))
-                                    .padding(vertical = 24.dp, horizontal = 20.dp),
+                                    .padding(horizontal = GlassSpacing.Screen, vertical = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
-                                    text = "No ${activeFilter.displayName} tasks",
+                                    text = stringResource(
+                                        R.string.tasks_filtered_empty_title,
+                                        activeFilter.displayName,
+                                    ),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = palette.textPrimary,
+                                    textAlign = TextAlign.Center,
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Add a task below to tag it as ${activeFilter.displayName}, or view all tasks.",
+                                    text = stringResource(
+                                        R.string.tasks_filtered_empty_body,
+                                        activeFilter.displayName,
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.textSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(max = 280.dp),
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 TextButton(
                                     onClick = { onSelectFilterTag(null) },
                                     modifier = Modifier
@@ -546,7 +672,7 @@ fun HomeScreen(
                                         .testTag("show_all_tasks_button"),
                                 ) {
                                     Text(
-                                        text = "Show All Tasks",
+                                        text = stringResource(R.string.action_show_all_tasks),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = animatedAccent,
                                     )
@@ -584,27 +710,148 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .graphicsLayer { alpha = chromeAlpha }
                                     .animateItem(
-                                        fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        fadeInSpec = tween(180),
                                         placementSpec = spring(
-                                            dampingRatio = 0.85f,
+                                            dampingRatio = 0.88f,
                                             stiffness = Spring.StiffnessMediumLow,
                                         ),
-                                        fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        fadeOutSpec = tween(140),
                                     )
-                                    .padding(horizontal = 20.dp, vertical = 5.dp),
+                                    .padding(horizontal = GlassSpacing.Screen, vertical = GlassSpacing.Xs),
+                            )
+                        }
+                    }
+
+                    if (!isClassicUi) {
+                        // Quiet Premium: Home widget preview & customize below tasks
+                        item(key = "widget_preview") {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = GlassSpacing.Screen)
+                                    .padding(top = GlassSpacing.Section)
+                                    .graphicsLayer { alpha = chromeAlpha },
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.section_home_widget),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(bottom = GlassSpacing.Md),
+                                )
+
+                                LiveWidgetPreviewCard(
+                                    theme = activePreset,
+                                    widgetTransparency = uiState.preferences.widgetTransparency,
+                                    minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
+                                    expandedCornerStyle = uiState.preferences.expandedCornerStyle,
+                                    strikeoutStyle = uiState.preferences.strikeoutStyle,
+                                    tasks = uiState.tasks,
+                                    isMinimized = uiState.preferences.isWidgetMinimized,
+                                    showCompletedInWidget = uiState.preferences.showCompletedInWidget,
+                                    celebrationEnabled = celebrationEnabled,
+                                    onToggleMinimized = onToggleWidgetMinimized,
+                                    onToggleTask = handleToggleTask,
+                                    onEditTask = onEditTask,
+                                    onQuickAddClick = onLaunchQuickAddOverlay,
+                                )
+
+                                Spacer(modifier = Modifier.height(GlassSpacing.Sm))
+
+                                // Clean borderless setting row below preview
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(GlassRadius.Small))
+                                        .clickable {
+                                            onToggleShowCompletedInWidget(
+                                                !uiState.preferences.showCompletedInWidget
+                                            )
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = GlassSpacing.Md),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.show_completed_in_widget),
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                            color = palette.textPrimary,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(R.string.show_completed_in_widget_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = uiState.preferences.showCompletedInWidget,
+                                        onCheckedChange = onToggleShowCompletedInWidget,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = activePreset.badgeTextColor(isLightMode),
+                                            checkedTrackColor = animatedAccent,
+                                            uncheckedThumbColor = palette.textSecondary,
+                                            uncheckedTrackColor = palette.inactiveSwitchTrack,
+                                            uncheckedBorderColor = palette.glassBorderSubtle,
+                                        ),
+                                        modifier = Modifier.testTag("toggle_show_completed_chip"),
+                                    )
+                                }
+                                HorizontalDivider(
+                                    color = palette.glassBorderSubtle.copy(alpha = 0.6f),
+                                    thickness = 0.5.dp,
+                                )
+                            }
+                        }
+
+                        item(key = "customize_section") {
+                            Spacer(modifier = Modifier.height(GlassSpacing.Lg))
+                            CustomizeSectionCard(
+                                selectedTheme = activePreset,
+                                isLightMode = isLightMode,
+                                widgetTransparency = uiState.preferences.widgetTransparency,
+                                minimizedCornerStyle = uiState.preferences.minimizedCornerStyle,
+                                expandedCornerStyle = uiState.preferences.expandedCornerStyle,
+                                strikeoutStyle = uiState.preferences.strikeoutStyle,
+                                completionCelebrationEnabled = celebrationEnabled,
+                                strikeoutVibrationEnabled = vibrationEnabled,
+                                completionSoundEnabled = soundEnabled,
+                                isScrubbingTransparency = isScrubbingTransparency,
+                                chromeAlpha = chromeAlpha,
+                                onSelectTheme = onSelectTheme,
+                                onSetLightMode = onSetLightMode,
+                                onSelectTransparency = onSelectTransparency,
+                                onTransparencyScrubChanged = { scrubbing, live ->
+                                    isScrubbingTransparency = scrubbing
+                                    scrubPreviewPercent = live
+                                },
+                                onTransparencyBoundsYChanged = { centerY ->
+                                    sliderCenterY = centerY
+                                },
+                                onSelectMinimizedCornerStyle = onSelectMinimizedCornerStyle,
+                                onSelectExpandedCornerStyle = onSelectExpandedCornerStyle,
+                                onSelectStrikeoutStyle = onSelectStrikeoutStyle,
+                                onToggleCompletionCelebration = onToggleCompletionCelebration,
+                                onToggleStrikeoutVibration = onToggleStrikeoutVibration,
+                                onToggleCompletionSound = onToggleCompletionSound,
                             )
                         }
                     }
                 }
 
-                // Bottom Input Dock inside Column so tasks never overlap behind it
+                // 6. Single floating frosted quick-add dock
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer { alpha = chromeAlpha }
                         .background(palette.canvasBackground)
                         .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .padding(horizontal = GlassSpacing.Screen, vertical = 10.dp),
                 ) {
                     FloatingQuickAddDock(
                         text = draftTask,
@@ -634,7 +881,7 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = GlassSpacing.Screen, vertical = 14.dp),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -643,14 +890,17 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(palette.dockBackground.copy(alpha = 0.88f))
-                            .border(0.85.dp, activePreset.borderColor(isLightMode), CircleShape)
+                            .background(palette.dockBackground.copy(alpha = 0.9f))
+                            .border(0.75.dp, palette.glassBorderSubtle, CircleShape)
                             .padding(horizontal = 12.dp, vertical = 5.dp),
                     ) {
                         Text(
-                            text = "${stringResource(R.string.transparency_peek_badge)} • $scrubPreviewPercent%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = animatedAccent,
+                            text = "${stringResource(R.string.transparency_peek_badge)} · $scrubPreviewPercent%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = palette.textPrimary,
                             maxLines = 1,
                         )
                     }

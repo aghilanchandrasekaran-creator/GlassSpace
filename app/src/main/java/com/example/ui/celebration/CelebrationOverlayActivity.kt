@@ -179,6 +179,7 @@ class CelebrationOverlayActivity : ComponentActivity() {
                 GlassNoteTheme(
                     activePreset = resolvedPrefs.themePreset,
                     isLightMode = resolvedPrefs.isLightMode,
+                    useClassicUi = resolvedPrefs.useClassicUi,
                 ) {
                     celebrationEvent?.let { event ->
                         WidgetCelebrationOverlayContent(
@@ -246,9 +247,8 @@ private fun WidgetCelebrationOverlayContent(
 ) {
     val palette = MaterialTheme.glass
     val accent = theme.accentColor(palette.isLight)
-    val habitGreen = if (palette.isLight) Color(0xFF16A34A) else Color(0xFF4ADE80)
     val highlightColor = when {
-        event.isHabit -> habitGreen
+        event.isHabit -> palette.success
         event.tag != TaskTag.NONE -> event.tag.displayColor(palette.isLight)
         else -> accent
     }
@@ -280,10 +280,10 @@ private fun WidgetCelebrationOverlayContent(
         AnimatedVisibility(
             visible = entered,
             enter = fadeIn() + scaleIn(
-                initialScale = 0.92f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                initialScale = 0.94f,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
             ),
-            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.96f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(horizontal = 16.dp, vertical = 18.dp),
@@ -301,22 +301,25 @@ private fun WidgetCelebrationOverlayContent(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Live animated strikeout pill echoing the completed widget task
-                val pillShape = RoundedCornerShape(18.dp)
+                val pillShape = RoundedCornerShape(20.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(pillShape)
-                        .background(theme.glassFillColor(palette.isLight).copy(alpha = 0.96f))
                         .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    highlightColor.copy(alpha = 0.14f),
-                                    Color.Transparent,
-                                )
-                            )
+                            theme.glassFillColor(palette.isLight, isClassicUi = palette.isClassicUi)
+                                .copy(alpha = 0.96f)
                         )
-                        .border(1.2.dp, theme.borderColor(palette.isLight), pillShape)
-                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                        .border(
+                            width = if (palette.isClassicUi) 1.25.dp else 0.85.dp,
+                            color = if (palette.isClassicUi) {
+                                highlightColor.copy(alpha = 0.65f)
+                            } else {
+                                palette.glassBorderSubtle
+                            },
+                            shape = pillShape,
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("widget_celebration_strike_card"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
