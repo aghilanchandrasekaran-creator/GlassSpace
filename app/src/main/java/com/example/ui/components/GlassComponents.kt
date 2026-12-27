@@ -606,7 +606,7 @@ fun FloatingQuickAddDock(
                 val hasCustomTag = selectedTag != TaskTag.NONE
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (hasCustomTag) selectedTagColor.copy(alpha = 0.18f) else palette.pillBackground

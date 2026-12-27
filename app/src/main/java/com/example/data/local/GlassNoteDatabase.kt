@@ -9,8 +9,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TodoTaskEntity::class, HabitEntity::class, HabitLogEntity::class],
-    version = 3,
-    exportSchema = false,
+    version = 4,
+    exportSchema = true,
 )
 abstract class GlassNoteDatabase : RoomDatabase() {
     abstract fun todoTaskDao(): TodoTaskDao
@@ -52,6 +52,20 @@ abstract class GlassNoteDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE habits ADD COLUMN reminderEnabled INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE habits ADD COLUMN reminderHour INTEGER"
+                )
+                db.execSQL(
+                    "ALTER TABLE habits ADD COLUMN reminderMinute INTEGER"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: GlassNoteDatabase? = null
 
@@ -62,7 +76,7 @@ abstract class GlassNoteDatabase : RoomDatabase() {
                     GlassNoteDatabase::class.java,
                     "glass_note_db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

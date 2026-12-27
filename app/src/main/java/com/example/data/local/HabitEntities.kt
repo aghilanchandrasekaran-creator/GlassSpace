@@ -11,6 +11,9 @@ data class HabitEntity(
     val id: Long = 0L,
     val title: String,
     val createdAt: Long = System.currentTimeMillis(),
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int? = null,
+    val reminderMinute: Int? = null,
 )
 
 @Entity(

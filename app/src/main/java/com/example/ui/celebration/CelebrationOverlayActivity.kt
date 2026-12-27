@@ -85,8 +85,8 @@ class CelebrationOverlayActivity : ComponentActivity() {
         val habitRepository = HabitRepository.getInstance(applicationContext)
 
         setContent {
-            val prefs by repository.preferencesFlow.collectAsStateWithLifecycle(
-                initialValue = WidgetPreferences()
+            val prefsState by repository.preferencesFlow.collectAsStateWithLifecycle(
+                initialValue = null
             )
             val taskId = taskIdState.longValue
             val habitId = habitIdState.longValue
@@ -174,18 +174,21 @@ class CelebrationOverlayActivity : ComponentActivity() {
                 }
             }
 
-            GlassNoteTheme(
-                activePreset = prefs.themePreset,
-                isLightMode = prefs.isLightMode,
-            ) {
-                celebrationEvent?.let { event ->
-                    WidgetCelebrationOverlayContent(
-                        event = event,
-                        isStruckOut = strikeAnimated,
-                        theme = prefs.themePreset,
-                        strikeoutStyle = prefs.strikeoutStyle,
-                        onDismiss = { finishOverlay() },
-                    )
+            val resolvedPrefs = prefsState
+            if (resolvedPrefs != null) {
+                GlassNoteTheme(
+                    activePreset = resolvedPrefs.themePreset,
+                    isLightMode = resolvedPrefs.isLightMode,
+                ) {
+                    celebrationEvent?.let { event ->
+                        WidgetCelebrationOverlayContent(
+                            event = event,
+                            isStruckOut = strikeAnimated,
+                            theme = resolvedPrefs.themePreset,
+                            strikeoutStyle = resolvedPrefs.strikeoutStyle,
+                            onDismiss = { finishOverlay() },
+                        )
+                    }
                 }
             }
         }
@@ -202,9 +205,10 @@ class CelebrationOverlayActivity : ComponentActivity() {
             intent?.getBooleanExtra(EXTRA_IS_HABIT, false) == true ||
                 intent?.extras?.getBoolean(KEY_IS_HABIT.name, false) == true
         }.getOrDefault(false)
-        isHabitModeState.value = isHabit
-        taskIdState.longValue = extractLongExtra(intent, EXTRA_TASK_ID, KEY_TASK_ID.name)
-        habitIdState.longValue = extractLongExtra(intent, EXTRA_HABIT_ID, KEY_HABIT_ID.name)
+        val habitId = extractLongExtra(intent, EXTRA_HABIT_ID, KEY_HABIT_ID.name)
+        isHabitModeState.value = isHabit || habitId > 0L
+        habitIdState.longValue = habitId
+        taskIdState.longValue = if (isHabitModeState.value) -1L else extractLongExtra(intent, EXTRA_TASK_ID, KEY_TASK_ID.name)
     }
 
     private fun finishOverlay() {

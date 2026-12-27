@@ -75,6 +75,7 @@ class GlassNoteHabitWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        HabitWidgetMidnightScheduler.scheduleNextMidnight(context.applicationContext)
         val repository = HabitRepository.getInstance(context)
         val initialHabits = withContext(Dispatchers.IO) {
             runCatching { repository.getAllHabitsOnce() }.getOrDefault(emptyList())
@@ -85,6 +86,7 @@ class GlassNoteHabitWidget : GlanceAppWidget() {
         val initialPrefs = withContext(Dispatchers.IO) {
             runCatching { repository.getPreferencesOnce() }.getOrDefault(WidgetPreferences())
         }
+        val initialTodayKey = HabitDateUtils.todayDateKey()
 
         provideContent {
             val widgetPrefs = currentState<Preferences>()
@@ -97,6 +99,7 @@ class GlassNoteHabitWidget : GlanceAppWidget() {
                 habits = habits,
                 logs = logs,
                 preferences = prefs,
+                todayKey = initialTodayKey,
                 syncRevision = revision,
             )
         }
@@ -112,18 +115,19 @@ private fun GlassNoteHabitWidgetContent(
     habits: List<HabitEntity>,
     logs: List<HabitLogEntity>,
     preferences: WidgetPreferences,
+    todayKey: Int,
     @Suppress("UNUSED_PARAMETER") syncRevision: Long,
 ) {
     val size = LocalSize.current
-    val todayKey = HabitDateUtils.todayDateKey()
+    val resolvedTodayKey = if (syncRevision >= 0L) HabitDateUtils.todayDateKey() else todayKey
     val logsByHabit = logs.groupBy({ it.habitId }, { it.dateKey })
     val items = habits.map { habit ->
         val dates = logsByHabit[habit.id]?.toSet().orEmpty()
         WidgetHabitItem(
             id = habit.id,
             title = habit.title,
-            isDoneToday = todayKey in dates,
-            streak = HabitDateUtils.currentStreak(dates, todayKey),
+            isDoneToday = resolvedTodayKey in dates,
+            streak = HabitDateUtils.currentStreak(dates, resolvedTodayKey),
         )
     }
 

@@ -17,21 +17,27 @@ interface TodoTaskDao {
     @Query("SELECT * FROM todo_tasks WHERE id = :taskId LIMIT 1")
     suspend fun getTaskById(taskId: Long): TodoTaskEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTask(task: TodoTaskEntity): Long
 
     @Query("UPDATE todo_tasks SET isCompleted = :isCompleted WHERE id = :taskId")
-    suspend fun setTaskCompleted(taskId: Long, isCompleted: Boolean)
+    suspend fun setTaskCompleted(taskId: Long, isCompleted: Boolean): Int
+
+    @Query("UPDATE todo_tasks SET isCompleted = CASE isCompleted WHEN 1 THEN 0 ELSE 1 END WHERE id = :taskId")
+    suspend fun toggleTaskAtomic(taskId: Long): Int
+
+    @Query("UPDATE todo_tasks SET isCompleted = 1 WHERE id = :taskId AND isCompleted = 0")
+    suspend fun markTaskCompletedIfActive(taskId: Long): Int
 
     @Query("UPDATE todo_tasks SET title = :title, isCompleted = :isCompleted, tagId = :tagId WHERE id = :taskId")
-    suspend fun updateTask(taskId: Long, title: String, isCompleted: Boolean, tagId: String)
+    suspend fun updateTask(taskId: Long, title: String, isCompleted: Boolean, tagId: String): Int
 
     @Query("UPDATE todo_tasks SET tagId = :tagId WHERE id = :taskId")
-    suspend fun updateTaskTag(taskId: Long, tagId: String)
+    suspend fun updateTaskTag(taskId: Long, tagId: String): Int
 
     @Query("DELETE FROM todo_tasks WHERE id = :taskId")
-    suspend fun deleteTaskById(taskId: Long)
+    suspend fun deleteTaskById(taskId: Long): Int
 
     @Query("DELETE FROM todo_tasks WHERE isCompleted = 1")
-    suspend fun clearCompletedTasks()
+    suspend fun clearCompletedTasks(): Int
 }

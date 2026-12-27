@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.example.data.local.GlassNoteDatabase
@@ -11,10 +12,13 @@ import com.example.data.local.WidgetPreferences
 import com.example.data.local.WidgetPreferencesStore
 import com.example.model.CalendarMarkStyle
 import com.example.model.StrikeoutStyle
+import com.example.reminder.HabitReminderScheduler
 import com.example.util.HabitDateUtils
 import com.example.widget.GlassNoteHabitWidget
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 class HabitRepository(
@@ -24,13 +28,28 @@ class HabitRepository(
     private val onHabitWidgetSyncRequested: suspend (Context) -> Unit = { ctx ->
         syncAllHabitWidgets(ctx)
         runCatching { TaskRepository.syncAllTaskWidgets(ctx) }
+            .onFailure { Log.w(TAG, "Failed to sync task widgets from HabitRepository", it) }
+    },
+    private val onReminderChanged: (Context, HabitEntity) -> Unit = { ctx, habit ->
+        HabitReminderScheduler.syncHabitReminder(ctx, habit)
+    },
+    private val onReminderCancelled: (Context, Long) -> Unit = { ctx, habitId ->
+        HabitReminderScheduler.cancelReminder(ctx, habitId)
+    },
+    private val onNotificationDismissed: (Context, Long) -> Unit = { ctx, habitId ->
+        HabitReminderScheduler.dismissNotification(ctx, habitId)
     },
 ) {
+    private val syncMutex = Mutex()
+    private val syncDirty = AtomicBoolean(false)
+
     val habitsFlow: Flow<List<HabitEntity>> = habitDao.observeAllHabits()
     val logsFlow: Flow<List<HabitLogEntity>> = habitDao.observeAllLogs()
     val preferencesFlow: Flow<WidgetPreferences> = preferencesStore.preferencesFlow
 
     suspend fun getAllHabitsOnce(): List<HabitEntity> = habitDao.getAllHabitsOnce()
+
+    suspend fun getHabitsWithReminders(): List<HabitEntity> = habitDao.getHabitsWithReminders()
 
     suspend fun getAllLogsOnce(): List<HabitLogEntity> = habitDao.getAllLogsOnce()
 
@@ -38,10 +57,27 @@ class HabitRepository(
 
     suspend fun getPreferencesOnce(): WidgetPreferences = preferencesStore.getPreferencesOnce()
 
-    suspend fun addHabit(rawTitle: String): Boolean {
+    suspend fun addHabit(
+        rawTitle: String,
+        reminderEnabled: Boolean = false,
+        reminderHour: Int? = null,
+        reminderMinute: Int? = null,
+    ): Boolean {
         val trimmed = TaskRepository.sanitizeTitle(rawTitle)
         if (trimmed.isEmpty()) return false
-        habitDao.insertHabit(HabitEntity(title = trimmed))
+        val safeHour = reminderHour?.coerceIn(0, 23)
+        val safeMinute = reminderMinute?.coerceIn(0, 59)
+        val hasValidTime = reminderEnabled && safeHour != null && safeMinute != null
+        val newEntity = HabitEntity(
+            title = trimmed,
+            reminderEnabled = hasValidTime,
+            reminderHour = if (hasValidTime) safeHour else null,
+            reminderMinute = if (hasValidTime) safeMinute else null,
+        )
+        val newId = habitDao.insertHabit(newEntity)
+        if (hasValidTime) {
+            onReminderChanged(appContext, newEntity.copy(id = newId))
+        }
         syncWidgets()
         return true
     }
@@ -49,44 +85,71 @@ class HabitRepository(
     suspend fun updateHabitTitle(habitId: Long, rawTitle: String): Boolean {
         val trimmed = TaskRepository.sanitizeTitle(rawTitle)
         if (trimmed.isEmpty()) return false
-        habitDao.updateHabitTitle(habitId, trimmed)
+        val updatedRows = habitDao.updateHabitTitle(habitId, trimmed)
+        if (updatedRows == 0) return false
         syncWidgets()
         return true
     }
 
-    suspend fun deleteHabit(habitId: Long) {
-        habitDao.deleteHabitById(habitId)
-        syncWidgets()
+    suspend fun setHabitReminder(
+        habitId: Long,
+        enabled: Boolean,
+        hour: Int?,
+        minute: Int?,
+    ): Boolean {
+        val safeHour = hour?.coerceIn(0, 23)
+        val safeMinute = minute?.coerceIn(0, 59)
+        val active = enabled && safeHour != null && safeMinute != null
+        val updatedRows = habitDao.updateHabitReminder(
+            habitId = habitId,
+            enabled = active,
+            hour = safeHour,
+            minute = safeMinute,
+        )
+        if (updatedRows == 0) {
+            onReminderCancelled(appContext, habitId)
+            return false
+        }
+        val updated = habitDao.getHabitById(habitId)
+        if (updated != null) {
+            onReminderChanged(appContext, updated)
+        } else {
+            onReminderCancelled(appContext, habitId)
+        }
+        return true
     }
 
-    /** Toggles completion for [dateKey] (YYYYMMDD). Returns `true` if now completed. */
+    suspend fun deleteHabit(habitId: Long): Boolean {
+        onReminderCancelled(appContext, habitId)
+        val deletedRows = habitDao.deleteHabitById(habitId)
+        if (deletedRows == 0) return false
+        syncWidgets()
+        return true
+    }
+
+    /** Atomically toggles completion for [dateKey] (YYYYMMDD). Returns `true` if now completed. */
     suspend fun toggleHabitForDate(
         habitId: Long,
         dateKey: Int = HabitDateUtils.todayDateKey(),
     ): Boolean {
-        val existing = habitDao.getLog(habitId, dateKey)
-        val nowCompleted = if (existing != null) {
-            habitDao.deleteLog(habitId, dateKey)
-            false
-        } else {
-            habitDao.insertLog(HabitLogEntity(habitId = habitId, dateKey = dateKey))
-            true
+        val nowCompleted = habitDao.toggleLogAtomic(habitId, dateKey)
+        if (nowCompleted && dateKey == HabitDateUtils.todayDateKey()) {
+            onNotificationDismissed(appContext, habitId)
         }
         syncWidgets()
         return nowCompleted
     }
 
-    /** Idempotently marks [habitId] completed for today. Returns pair of (habit, wasNewlyCompleted), or null if not found. */
+    /** Atomically marks [habitId] completed for today. Returns pair of (habit, wasNewlyCompleted), or null if not found. */
     suspend fun completeHabitForToday(habitId: Long): Pair<HabitEntity, Boolean>? {
         val habit = habitDao.getHabitById(habitId) ?: return null
         val today = HabitDateUtils.todayDateKey()
-        val existing = habitDao.getLog(habitId, today)
-        if (existing != null) {
-            return habit to false
+        val newlyCompleted = habitDao.completeLogIfAbsent(habitId, today)
+        onNotificationDismissed(appContext, habitId)
+        if (newlyCompleted) {
+            syncWidgets()
         }
-        habitDao.insertLog(HabitLogEntity(habitId = habitId, dateKey = today))
-        syncWidgets()
-        return habit to true
+        return habit to newlyCompleted
     }
 
     suspend fun isHabitCompletedForDate(
@@ -113,6 +176,11 @@ class HabitRepository(
         syncWidgets()
     }
 
+    suspend fun setReminderRingtoneUri(uri: String?) {
+        preferencesStore.setReminderRingtoneUri(uri)
+        HabitReminderScheduler.onRingtoneChanged(appContext, uri)
+    }
+
     suspend fun toggleHabitWidgetMinimized(): Boolean {
         val newState = preferencesStore.toggleHabitWidgetMinimized()
         syncWidgets()
@@ -121,11 +189,22 @@ class HabitRepository(
 
     private suspend fun syncWidgets() {
         withContext(Dispatchers.IO) {
-            runCatching { onHabitWidgetSyncRequested(appContext) }
+            syncDirty.set(true)
+            if (!syncMutex.tryLock()) return@withContext
+            try {
+                while (syncDirty.getAndSet(false)) {
+                    runCatching { onHabitWidgetSyncRequested(appContext) }
+                        .onFailure { Log.w(TAG, "Failed to sync habit widgets", it) }
+                }
+            } finally {
+                syncMutex.unlock()
+            }
         }
     }
 
     companion object {
+        private const val TAG = "HabitRepository"
+
         @Volatile
         private var INSTANCE: HabitRepository? = null
 

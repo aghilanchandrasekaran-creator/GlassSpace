@@ -87,6 +87,12 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun restoreTask(task: TodoTaskEntity) {
+        viewModelScope.launch {
+            repository.restoreTask(task)
+        }
+    }
+
     fun clearCompleted() {
         viewModelScope.launch {
             repository.clearCompletedTasks()

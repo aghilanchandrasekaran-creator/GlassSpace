@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -339,6 +340,7 @@ private fun CalendarFilterChip(
     val shape = remember { RoundedCornerShape(10.dp) }
     Box(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(34.dp)
             .clip(shape)
             .background(if (selected) accentColor.copy(alpha = 0.18f) else palette.pillBackground)

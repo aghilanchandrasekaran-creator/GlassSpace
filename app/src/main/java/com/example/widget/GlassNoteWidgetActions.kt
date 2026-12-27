@@ -16,17 +16,16 @@ class ToggleTaskAction : ActionCallback {
     ) {
         val taskId = parameters[KEY_TASK_ID] ?: return
         val repository = TaskRepository.getInstance(context)
-        val existing = repository.getTaskById(taskId)
-        repository.toggleTask(taskId)
+        val nowCompleted = repository.toggleTask(taskId) ?: return
         val prefs = repository.getPreferencesOnce()
-        if (existing != null && !existing.isCompleted) {
+        if (nowCompleted) {
             if (prefs.strikeoutVibrationEnabled) {
                 StrikeoutHaptics.playStrikeoutFeel(context)
             }
             if (prefs.completionSoundEnabled) {
                 SoundEffectPlayer.playCheckOffChime(context)
             }
-        } else if (existing != null && existing.isCompleted && prefs.completionSoundEnabled) {
+        } else if (prefs.completionSoundEnabled) {
             SoundEffectPlayer.playUncheckTap(context)
         }
     }

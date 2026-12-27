@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: TaskViewModel by viewModels()
     private val habitViewModel: HabitViewModel by viewModels()
     private var activeTabState = mutableStateOf(TAB_TASKS)
+    private var isPeekingWallpaper = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,7 +55,14 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
-        applyLaunchIntent(intent)
+        if (savedInstanceState != null) {
+            val savedTab = savedInstanceState.getString(STATE_ACTIVE_TAB)
+            if (savedTab == TAB_HABITS || savedTab == TAB_TASKS) {
+                activeTabState.value = savedTab
+            }
+        } else {
+            applyLaunchIntent(intent)
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -77,6 +85,7 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(isPeekingHomeScreen) {
+                isPeekingWallpaper = isPeekingHomeScreen
                 if (isPeekingHomeScreen) {
                     hasActivatedPeek = true
                     window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
@@ -85,10 +94,7 @@ class MainActivity : ComponentActivity() {
                     }
                 } else if (hasActivatedPeek) {
                     delay(260L)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        runCatching { setTranslucent(false) }
-                    }
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+                    clearWallpaperPeekFlags()
                 }
             }
 
@@ -133,6 +139,8 @@ class MainActivity : ComponentActivity() {
                                         )
                                     },
                                     onDeleteHabit = habitViewModel::deleteHabit,
+                                    onSetHabitReminder = habitViewModel::setHabitReminder,
+                                    onSetReminderRingtone = habitViewModel::setReminderRingtoneUri,
                                     onSelectCalendarMarkStyle = habitViewModel::setCalendarMarkStyle,
                                     onSelectTransparency = habitViewModel::setWidgetTransparency,
                                     onSelectStrikeoutStyle = habitViewModel::setStrikeoutStyle,
@@ -164,6 +172,7 @@ class MainActivity : ComponentActivity() {
                                     onUpdateTaskTag = viewModel::updateTaskTag,
                                     onSelectFilterTag = viewModel::selectFilterTag,
                                     onDeleteTask = viewModel::deleteTask,
+                                    onRestoreTask = viewModel::restoreTask,
                                     onClearCompleted = viewModel::clearCompleted,
                                     onSelectTheme = viewModel::selectTheme,
                                     onSelectTransparency = viewModel::setWidgetTransparency,
@@ -205,10 +214,30 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_ACTIVE_TAB, activeTabState.value)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onStop() {
+        if (isPeekingWallpaper) {
+            isPeekingWallpaper = false
+            clearWallpaperPeekFlags()
+        }
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         applyLaunchIntent(intent)
+    }
+
+    private fun clearWallpaperPeekFlags() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { setTranslucent(false) }
+        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
     }
 
     private fun applyLaunchIntent(intent: Intent?) {
@@ -225,6 +254,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val STATE_ACTIVE_TAB = "state_active_tab"
         const val TAB_TASKS = "tasks"
         const val TAB_HABITS = "habits"
 

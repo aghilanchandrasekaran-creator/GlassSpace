@@ -1,11 +1,17 @@
 package com.example.ui.quickadd
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -37,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +51,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,25 +62,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.glance.action.ActionParameters
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.data.local.WidgetPreferences
 import com.example.data.repository.HabitRepository
 import com.example.data.repository.TaskRepository
 import com.example.model.GlassThemePreset
 import com.example.model.TaskTag
 import com.example.model.WidgetCornerStyle
+import com.example.reminder.HabitReminderScheduler
+import com.example.ui.components.HabitReminderDialog
 import com.example.ui.components.TaskTagSelectorRow
 import com.example.ui.theme.GlassNoteTheme
 import com.example.ui.theme.glass
@@ -89,106 +98,200 @@ class QuickAddActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        applyIntent(intent)
+        if (savedInstanceState != null) {
+            isHabitModeState.value = savedInstanceState.getBoolean(STATE_IS_HABIT, false)
+            editHabitIdState.longValue = savedInstanceState.getLong(STATE_HABIT_ID, -1L)
+            editTaskIdState.longValue = savedInstanceState.getLong(STATE_TASK_ID, -1L)
+        } else {
+            applyIntent(intent)
+        }
 
         val repository = TaskRepository.getInstance(applicationContext)
         val habitRepository = HabitRepository.getInstance(applicationContext)
 
         setContent {
-            val prefs by repository.preferencesFlow.collectAsStateWithLifecycle(
-                initialValue = WidgetPreferences()
+            val prefsState by repository.preferencesFlow.collectAsStateWithLifecycle(
+                initialValue = null
             )
             val scope = rememberCoroutineScope()
             val isHabitMode = isHabitModeState.value
             val editTaskId = editTaskIdState.longValue
             val editHabitId = editHabitIdState.longValue
+            val sessionKey = "${isHabitMode}_${editTaskId}_${editHabitId}"
 
-            var initialTitle by remember(isHabitMode, editTaskId, editHabitId) { mutableStateOf("") }
-            var initialCompleted by remember(isHabitMode, editTaskId, editHabitId) { mutableStateOf(false) }
-            var initialTag by remember(isHabitMode, editTaskId, editHabitId) { mutableStateOf(TaskTag.NONE) }
-            var loaded by remember(isHabitMode, editTaskId, editHabitId) {
+            var draftTitle by rememberSaveable(sessionKey) { mutableStateOf("") }
+            var draftCompleted by rememberSaveable(sessionKey) { mutableStateOf(false) }
+            var draftTagId by rememberSaveable(sessionKey) { mutableStateOf(TaskTag.NONE.id) }
+            var draftReminderEnabled by rememberSaveable(sessionKey) { mutableStateOf(false) }
+            var draftReminderHour by rememberSaveable(sessionKey) { mutableStateOf<Int?>(null) }
+            var draftReminderMinute by rememberSaveable(sessionKey) { mutableStateOf<Int?>(null) }
+            var hasHydrated by rememberSaveable(sessionKey) {
                 mutableStateOf(if (isHabitMode) editHabitId <= 0L else editTaskId <= 0L)
             }
+            var isSubmitting by remember(sessionKey) { mutableStateOf(false) }
+            var errorText by remember(sessionKey) { mutableStateOf<String?>(null) }
 
-            LaunchedEffect(isHabitMode, editTaskId, editHabitId) {
-                if (isHabitMode) {
-                    if (editHabitId > 0L) {
-                        val existing = habitRepository.getHabitById(editHabitId)
-                        initialTitle = existing?.title.orEmpty()
-                        initialCompleted = habitRepository.isHabitCompletedForDate(editHabitId)
+            val emptyTitleError = stringResource(R.string.quick_add_error_empty)
+            val missingItemError = stringResource(R.string.quick_add_error_missing_item)
+
+            LaunchedEffect(sessionKey) {
+                if (hasHydrated) return@LaunchedEffect
+                if (isHabitMode && editHabitId > 0L) {
+                    val existing = habitRepository.getHabitById(editHabitId)
+                    if (existing != null) {
+                        draftTitle = existing.title
+                        draftCompleted = habitRepository.isHabitCompletedForDate(editHabitId)
+                        draftReminderEnabled = existing.reminderEnabled
+                        draftReminderHour = existing.reminderHour
+                        draftReminderMinute = existing.reminderMinute
                     } else {
-                        initialTitle = ""
-                        initialCompleted = false
+                        errorText = missingItemError
                     }
-                    initialTag = TaskTag.NONE
-                    loaded = true
-                } else if (editTaskId > 0L) {
+                    draftTagId = TaskTag.NONE.id
+                } else if (!isHabitMode && editTaskId > 0L) {
                     val existing = repository.getTaskById(editTaskId)
                     if (existing != null) {
-                        initialTitle = existing.title
-                        initialCompleted = existing.isCompleted
-                        initialTag = existing.tag
+                        draftTitle = existing.title
+                        draftCompleted = existing.isCompleted
+                        draftTagId = existing.tag.id
+                    } else {
+                        errorText = missingItemError
                     }
-                    loaded = true
-                } else {
-                    initialTitle = ""
-                    initialCompleted = false
-                    initialTag = TaskTag.NONE
-                    loaded = true
                 }
+                hasHydrated = true
             }
 
-            GlassNoteTheme(
-                activePreset = prefs.themePreset,
-                isLightMode = prefs.isLightMode,
-            ) {
-                if (loaded) {
-                    HomeScreenFloatingBar(
-                        isHabitMode = isHabitMode,
-                        isEditMode = if (isHabitMode) editHabitId > 0L else editTaskId > 0L,
-                        initialTitle = initialTitle,
-                        initialCompleted = initialCompleted,
-                        initialTag = initialTag,
-                        activePreset = prefs.themePreset,
-                        cornerStyle = prefs.expandedCornerStyle,
-                        onSubmitTask = { title, isCompleted, tag ->
-                            scope.launch {
-                                if (isHabitMode) {
-                                    if (editHabitId > 0L) {
-                                        habitRepository.updateHabitTitle(editHabitId, title)
-                                        val wasDone = habitRepository.isHabitCompletedForDate(editHabitId)
-                                        if (wasDone != isCompleted) {
-                                            habitRepository.toggleHabitForDate(editHabitId)
+            val prefs = prefsState
+            if (prefs != null) {
+                GlassNoteTheme(
+                    activePreset = prefs.themePreset,
+                    isLightMode = prefs.isLightMode,
+                ) {
+                    if (hasHydrated) {
+                        HomeScreenFloatingBar(
+                            isHabitMode = isHabitMode,
+                            isEditMode = if (isHabitMode) editHabitId > 0L else editTaskId > 0L,
+                            title = draftTitle,
+                            isCompleted = draftCompleted,
+                            selectedTag = TaskTag.fromId(draftTagId),
+                            reminderEnabled = draftReminderEnabled,
+                            reminderHour = draftReminderHour,
+                            reminderMinute = draftReminderMinute,
+                            reminderRingtoneUri = prefs.reminderRingtoneUri,
+                            isSubmitting = isSubmitting,
+                            errorMessage = errorText,
+                            activePreset = prefs.themePreset,
+                            cornerStyle = prefs.expandedCornerStyle,
+                            onTitleChange = {
+                                draftTitle = it.take(TaskRepository.MAX_TITLE_LENGTH)
+                                if (errorText != null) errorText = null
+                            },
+                            onToggleCompleted = { draftCompleted = !draftCompleted },
+                            onSelectTag = { draftTagId = it.id },
+                            onReminderChange = { enabled, hour, minute, ringtoneUri ->
+                                draftReminderEnabled = enabled
+                                draftReminderHour = hour
+                                draftReminderMinute = minute
+                                if (ringtoneUri != prefs.reminderRingtoneUri) {
+                                    scope.launch {
+                                        habitRepository.setReminderRingtoneUri(ringtoneUri)
+                                    }
+                                }
+                            },
+                            onSubmit = {
+                                if (isSubmitting) return@HomeScreenFloatingBar
+                                if (draftTitle.isBlank()) {
+                                    errorText = emptyTitleError
+                                    return@HomeScreenFloatingBar
+                                }
+                                isSubmitting = true
+                                errorText = null
+                                scope.launch {
+                                    try {
+                                        val selectedTag = TaskTag.fromId(draftTagId)
+                                        if (isHabitMode) {
+                                            if (editHabitId > 0L) {
+                                                val updated = habitRepository.updateHabitTitle(editHabitId, draftTitle)
+                                                if (!updated) {
+                                                    errorText = missingItemError
+                                                    return@launch
+                                                }
+                                                habitRepository.setHabitReminder(
+                                                    editHabitId,
+                                                    draftReminderEnabled,
+                                                    draftReminderHour,
+                                                    draftReminderMinute,
+                                                )
+                                                val wasDone = habitRepository.isHabitCompletedForDate(editHabitId)
+                                                if (wasDone != draftCompleted) {
+                                                    habitRepository.toggleHabitForDate(editHabitId)
+                                                }
+                                                finishOverlay()
+                                            } else if (
+                                                habitRepository.addHabit(
+                                                    rawTitle = draftTitle,
+                                                    reminderEnabled = draftReminderEnabled,
+                                                    reminderHour = draftReminderHour,
+                                                    reminderMinute = draftReminderMinute,
+                                                )
+                                            ) {
+                                                finishOverlay()
+                                            } else {
+                                                errorText = emptyTitleError
+                                            }
+                                        } else {
+                                            if (editTaskId > 0L) {
+                                                val updated = repository.updateTask(
+                                                    editTaskId,
+                                                    draftTitle,
+                                                    draftCompleted,
+                                                    selectedTag,
+                                                )
+                                                if (!updated) {
+                                                    errorText = missingItemError
+                                                    return@launch
+                                                }
+                                                finishOverlay()
+                                            } else if (repository.addTask(draftTitle, selectedTag)) {
+                                                finishOverlay()
+                                            } else {
+                                                errorText = emptyTitleError
+                                            }
+                                        }
+                                    } finally {
+                                        isSubmitting = false
+                                    }
+                                }
+                            },
+                            onDeleteTask = {
+                                if (isSubmitting) return@HomeScreenFloatingBar
+                                isSubmitting = true
+                                scope.launch {
+                                    try {
+                                        if (isHabitMode && editHabitId > 0L) {
+                                            habitRepository.deleteHabit(editHabitId)
+                                        } else if (!isHabitMode && editTaskId > 0L) {
+                                            repository.deleteTask(editTaskId)
                                         }
                                         finishOverlay()
-                                    } else if (habitRepository.addHabit(title)) {
-                                        finishOverlay()
-                                    }
-                                } else {
-                                    if (editTaskId > 0L) {
-                                        repository.updateTask(editTaskId, title, isCompleted, tag)
-                                        finishOverlay()
-                                    } else if (repository.addTask(title, tag)) {
-                                        finishOverlay()
+                                    } finally {
+                                        isSubmitting = false
                                     }
                                 }
-                            }
-                        },
-                        onDeleteTask = {
-                            scope.launch {
-                                if (isHabitMode && editHabitId > 0L) {
-                                    habitRepository.deleteHabit(editHabitId)
-                                } else if (!isHabitMode && editTaskId > 0L) {
-                                    repository.deleteTask(editTaskId)
-                                }
-                                finishOverlay()
-                            }
-                        },
-                        onDismiss = { finishOverlay() },
-                    )
+                            },
+                            onDismiss = { finishOverlay() },
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(STATE_IS_HABIT, isHabitModeState.value)
+        outState.putLong(STATE_HABIT_ID, editHabitIdState.longValue)
+        outState.putLong(STATE_TASK_ID, editTaskIdState.longValue)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -226,6 +329,9 @@ class QuickAddActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val STATE_IS_HABIT = "state_is_habit"
+        private const val STATE_HABIT_ID = "state_habit_id"
+        private const val STATE_TASK_ID = "state_task_id"
         const val EXTRA_TASK_ID = "extra_task_id"
         const val EXTRA_HABIT_ID = "extra_habit_id"
         const val EXTRA_IS_HABIT = "extra_is_habit"
@@ -239,30 +345,32 @@ class QuickAddActivity : ComponentActivity() {
 private fun HomeScreenFloatingBar(
     isHabitMode: Boolean,
     isEditMode: Boolean,
-    initialTitle: String,
-    initialCompleted: Boolean,
-    initialTag: TaskTag,
+    title: String,
+    isCompleted: Boolean,
+    selectedTag: TaskTag,
+    reminderEnabled: Boolean,
+    reminderHour: Int?,
+    reminderMinute: Int?,
+    reminderRingtoneUri: String?,
+    isSubmitting: Boolean,
+    errorMessage: String?,
     activePreset: GlassThemePreset,
     cornerStyle: WidgetCornerStyle,
-    onSubmitTask: (String, Boolean, TaskTag) -> Unit,
+    onTitleChange: (String) -> Unit,
+    onToggleCompleted: () -> Unit,
+    onSelectTag: (TaskTag) -> Unit,
+    onReminderChange: (Boolean, Int?, Int?, String?) -> Unit,
+    onSubmit: () -> Unit,
     onDeleteTask: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var fieldValue by remember(initialTitle, isEditMode) {
-        mutableStateOf(
-            TextFieldValue(
-                text = initialTitle,
-                selection = TextRange(initialTitle.length),
-            )
-        )
-    }
-    var isCompleted by remember(initialCompleted, isEditMode) {
-        mutableStateOf(initialCompleted)
-    }
-    var selectedTag by remember(initialTag, isEditMode) {
-        mutableStateOf(initialTag)
-    }
+    val context = LocalContext.current
+    var showReminderDialog by rememberSaveable { mutableStateOf(false) }
     var entered by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {}
 
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -358,46 +466,57 @@ private fun HomeScreenFloatingBar(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isCompleted) animatedAccent.copy(alpha = 0.18f) else palette.pillBackground
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isCompleted) animatedBorder else palette.pillBorder,
-                                shape = RoundedCornerShape(10.dp),
-                            )
-                            .clickable { isCompleted = !isCompleted }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .minimumInteractiveComponentSize()
+                            .clickable(enabled = !isSubmitting, onClick = onToggleCompleted)
                             .testTag("quick_edit_toggle_done"),
-                        verticalAlignment = Alignment.CenterVertically,
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_check),
-                            contentDescription = null,
-                            tint = if (isCompleted) animatedAccent else palette.textSecondary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isCompleted) "Completed" else "Mark done",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isCompleted) animatedAccent else palette.textSecondary,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (isCompleted) animatedAccent.copy(alpha = 0.18f) else palette.pillBackground
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isCompleted) animatedBorder else palette.pillBorder,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_check),
+                                contentDescription = null,
+                                tint = if (isCompleted) animatedAccent else palette.textSecondary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isCompleted) R.string.quick_add_completed else R.string.quick_add_mark_done
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isCompleted) animatedAccent else palette.textSecondary,
+                            )
+                        }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = onDeleteTask,
+                            enabled = !isSubmitting,
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("quick_edit_delete_button"),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_ui_delete_outline),
-                                contentDescription = stringResource(R.string.cd_delete_task),
+                                contentDescription = stringResource(
+                                    if (isHabitMode) R.string.cd_delete_habit else R.string.cd_delete_task
+                                ),
                                 tint = palette.danger,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -422,9 +541,80 @@ private fun HomeScreenFloatingBar(
             if (!isHabitMode) {
                 TaskTagSelectorRow(
                     selectedTag = selectedTag,
-                    onSelectTag = { selectedTag = it },
+                    onSelectTag = onSelectTag,
                     testTagPrefix = "quick_add_tag",
                     modifier = Modifier.padding(bottom = 4.dp),
+                )
+            } else {
+                val hasActiveReminder = reminderEnabled && reminderHour != null && reminderMinute != null
+                val reminderText = if (hasActiveReminder) {
+                    stringResource(
+                        R.string.quick_add_daily_at,
+                        HabitReminderScheduler.formatReminderTime(context, reminderHour!!, reminderMinute!!),
+                    )
+                } else {
+                    stringResource(R.string.quick_add_add_reminder)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable {
+                                keyboardController?.hide()
+                                showReminderDialog = true
+                            }
+                            .testTag("quick_add_habit_reminder_chip"),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (hasActiveReminder) animatedAccent.copy(alpha = 0.18f)
+                                    else palette.pillBackground
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (hasActiveReminder) animatedBorder else palette.pillBorder,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_alarm),
+                                contentDescription = stringResource(R.string.cd_set_habit_reminder),
+                                tint = if (hasActiveReminder) animatedAccent else palette.textSecondary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = reminderText,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (hasActiveReminder) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (hasActiveReminder) animatedAccent else palette.textSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.danger,
+                    modifier = Modifier
+                        .padding(start = 16.dp, bottom = 6.dp)
+                        .testTag("quick_add_error_text"),
                 )
             }
 
@@ -447,7 +637,7 @@ private fun HomeScreenFloatingBar(
                         .weight(1f)
                         .padding(vertical = 10.dp),
                 ) {
-                    if (fieldValue.text.isEmpty()) {
+                    if (title.isEmpty()) {
                         Text(
                             text = stringResource(
                                 if (isHabitMode) R.string.habit_add_hint else R.string.quick_add_hint
@@ -457,8 +647,8 @@ private fun HomeScreenFloatingBar(
                         )
                     }
                     BasicTextField(
-                        value = fieldValue,
-                        onValueChange = { fieldValue = it },
+                        value = title,
+                        onValueChange = onTitleChange,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
                         cursorBrush = SolidColor(activeTagColor),
                         singleLine = true,
@@ -468,8 +658,8 @@ private fun HomeScreenFloatingBar(
                         ),
                         keyboardActions = KeyboardActions(
                             onDone = {
-                                if (fieldValue.text.isNotBlank()) {
-                                    onSubmitTask(fieldValue.text, isCompleted, selectedTag)
+                                if (!isSubmitting && title.isNotBlank()) {
+                                    onSubmit()
                                 }
                             },
                         ),
@@ -482,7 +672,7 @@ private fun HomeScreenFloatingBar(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                val canSubmit = fieldValue.text.isNotBlank()
+                val canSubmit = title.isNotBlank() && !isSubmitting
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -490,9 +680,7 @@ private fun HomeScreenFloatingBar(
                         .background(
                             if (canSubmit) animatedAccent else animatedAccent.copy(alpha = 0.22f)
                         )
-                        .clickable(enabled = canSubmit) {
-                            onSubmitTask(fieldValue.text, isCompleted, selectedTag)
-                        }
+                        .clickable(enabled = canSubmit, onClick = onSubmit)
                         .testTag("quick_add_submit_button"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -508,6 +696,46 @@ private fun HomeScreenFloatingBar(
                     )
                 }
             }
+
+            if (title.length >= TaskRepository.MAX_TITLE_LENGTH - 40) {
+                Text(
+                    text = "${title.length}/${TaskRepository.MAX_TITLE_LENGTH}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (title.length >= TaskRepository.MAX_TITLE_LENGTH) palette.danger else palette.textMuted,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(end = 6.dp, top = 2.dp)
+                        .testTag("quick_add_char_counter"),
+                )
+            }
         }
+    }
+
+    if (showReminderDialog && isHabitMode) {
+        HabitReminderDialog(
+            habitTitle = title,
+            initialEnabled = reminderEnabled,
+            initialHour = reminderHour,
+            initialMinute = reminderMinute,
+            initialRingtoneUri = reminderRingtoneUri,
+            activePreset = activePreset,
+            onSave = { enabled, hour, minute, ringtoneUri ->
+                onReminderChange(enabled, hour, minute, ringtoneUri)
+                showReminderDialog = false
+                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onRemove = {
+                onReminderChange(false, null, null, reminderRingtoneUri)
+                showReminderDialog = false
+            },
+            onDismiss = { showReminderDialog = false },
+        )
     }
 }

@@ -26,19 +26,15 @@ object LauncherIconManager {
 
         runCatching {
             val targetComponent = ComponentName(packageName, targetPreset.launcherAliasClassName)
-            val targetEnabled =
-                pm.getComponentEnabledSetting(targetComponent) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            val targetEnabled = isEffectivelyEnabled(pm, packageName, targetPreset)
 
             // Skip PackageManager IPC entirely if the desired icon alias is already active.
             val anyOtherEnabled = GlassThemePreset.entries.any { preset ->
-                preset != targetPreset &&
-                    pm.getComponentEnabledSetting(
-                        ComponentName(packageName, preset.launcherAliasClassName)
-                    ) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                preset != targetPreset && isEffectivelyEnabled(pm, packageName, preset)
             }
             if (targetEnabled && !anyOtherEnabled) return
 
-            if (!targetEnabled) {
+            if (!targetEnabled || pm.getComponentEnabledSetting(targetComponent) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
                 pm.setComponentEnabledSetting(
                     targetComponent,
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
@@ -58,6 +54,19 @@ object LauncherIconManager {
                     }
                 }
             }
+        }
+    }
+
+    internal fun isEffectivelyEnabled(
+        pm: PackageManager,
+        packageName: String,
+        preset: GlassThemePreset,
+    ): Boolean {
+        val state = pm.getComponentEnabledSetting(ComponentName(packageName, preset.launcherAliasClassName))
+        return when (state) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> preset == GlassThemePreset.AMBER_STICKY
+            else -> false
         }
     }
 }

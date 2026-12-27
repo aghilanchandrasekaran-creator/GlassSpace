@@ -4,7 +4,9 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.SystemClock
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -12,7 +14,10 @@ import kotlin.math.sin
 object SoundEffectPlayer {
 
     private const val SAMPLE_RATE = 44100
+    private const val MIN_TAP_INTERVAL_MS = 85L
     private val audioExecutor = Executors.newSingleThreadExecutor()
+    private val lastRequestElapsedMs = AtomicLong(0L)
+    private val latestSequence = AtomicLong(0L)
 
     private val checkOffSamples: ShortArray by lazy { synthesizeCheckOffChime() }
     private val uncheckSamples: ShortArray by lazy { synthesizeSoftUncheckTap() }
@@ -26,8 +31,20 @@ object SoundEffectPlayer {
     }
 
     private fun playSamplesAsync(@Suppress("UNUSED_PARAMETER") context: Context, samples: ShortArray) {
+        val now = SystemClock.elapsedRealtime()
+        val prev = lastRequestElapsedMs.get()
+        if (prev != 0L && now - prev < MIN_TAP_INTERVAL_MS) {
+            return
+        }
+        lastRequestElapsedMs.set(now)
+        val seq = latestSequence.incrementAndGet()
+
         audioExecutor.execute {
-            runCatching {
+            // Skip stale queued chimes when a newer tap superseded this one.
+            if (seq != latestSequence.get()) return@execute
+
+            var track: AudioTrack? = null
+            try {
                 val byteSize = samples.size * 2
                 val audioAttributes = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -39,7 +56,7 @@ object SoundEffectPlayer {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
 
-                val track = AudioTrack.Builder()
+                track = AudioTrack.Builder()
                     .setAudioAttributes(audioAttributes)
                     .setAudioFormat(audioFormat)
                     .setBufferSizeInBytes(byteSize)
@@ -52,8 +69,13 @@ object SoundEffectPlayer {
                     val durationMs = ((samples.size * 1000L) / SAMPLE_RATE) + 40L
                     Thread.sleep(durationMs)
                 }
-                runCatching { track.stop() }
-                track.release()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } catch (_: Throwable) {
+                // Ignore audio hardware failures gracefully without leaking AudioTrack.
+            } finally {
+                runCatching { track?.stop() }
+                runCatching { track?.release() }
             }
         }
     }

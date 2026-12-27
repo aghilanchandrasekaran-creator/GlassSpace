@@ -1,6 +1,7 @@
 package com.example.util
 
 import java.util.Calendar
+import java.util.TimeZone
 
 object HabitDateUtils {
 
@@ -9,13 +10,39 @@ object HabitDateUtils {
         "July", "August", "September", "October", "November", "December",
     )
 
-    fun todayDateKey(): Int {
-        val cal = Calendar.getInstance()
+    fun todayDateKey(
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Int {
+        val cal = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
+        }
         return toDateKey(
             year = cal.get(Calendar.YEAR),
             month1Based = cal.get(Calendar.MONTH) + 1,
             day = cal.get(Calendar.DAY_OF_MONTH),
         )
+    }
+
+    /**
+     * Computes milliseconds until the next local midnight (plus a small safety buffer).
+     * Uses Calendar day addition in the supplied [timeZone] so DST transitions are handled properly.
+     */
+    fun millisUntilNextLocalMidnight(
+        nowMillis: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+        bufferMillis: Long = 1_000L,
+    ): Long {
+        val nextMidnight = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val delta = nextMidnight.timeInMillis - nowMillis
+        return (if (delta > 0L) delta else 60_000L) + bufferMillis.coerceAtLeast(0L)
     }
 
     fun toDateKey(year: Int, month1Based: Int, day: Int): Int =

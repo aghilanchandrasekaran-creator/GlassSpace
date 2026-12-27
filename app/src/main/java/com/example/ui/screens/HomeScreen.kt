@@ -39,8 +39,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -53,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.TodoTaskEntity
+import com.example.data.repository.TaskRepository
 import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.TaskTag
@@ -99,6 +104,7 @@ fun HomeScreen(
     onUpdateTaskTag: (Long, TaskTag) -> Unit,
     onSelectFilterTag: (TaskTag?) -> Unit,
     onDeleteTask: (Long) -> Unit,
+    onRestoreTask: (TodoTaskEntity) -> Unit = {},
     onClearCompleted: () -> Unit,
     onSelectTheme: (GlassThemePreset) -> Unit,
     onSetLightMode: (Boolean) -> Unit,
@@ -117,8 +123,11 @@ fun HomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var draftTask by remember { mutableStateOf("") }
-    var draftTag by remember { mutableStateOf(TaskTag.NONE) }
+    var draftTask by rememberSaveable { mutableStateOf("") }
+    var draftTagId by rememberSaveable { mutableStateOf(TaskTag.NONE.id) }
+    val draftTag = TaskTag.fromId(draftTagId)
+    val taskDeletedMessage = stringResource(R.string.task_deleted_snackbar)
+    val undoActionLabel = stringResource(R.string.action_undo)
     var activeCelebration by remember { mutableStateOf<CelebrationEvent?>(null) }
 
     var isScrubbingTransparency by remember { mutableStateOf(false) }
@@ -455,7 +464,7 @@ fun HomeScreen(
                             themeAccent = animatedAccent,
                             onSelectFilter = { tag ->
                                 onSelectFilterTag(tag)
-                                draftTag = tag ?: TaskTag.NONE
+                                draftTagId = (tag ?: TaskTag.NONE).id
                             },
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -556,7 +565,21 @@ fun HomeScreen(
                                 celebrationEnabled = celebrationEnabled,
                                 onToggle = { handleToggleTask(task.id) },
                                 onEdit = { onEditTask(task.id) },
-                                onDelete = { onDeleteTask(task.id) },
+                                onDelete = {
+                                    val deletedSnapshot = task
+                                    onDeleteTask(task.id)
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = taskDeletedMessage,
+                                            actionLabel = undoActionLabel,
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            onRestoreTask(deletedSnapshot)
+                                        }
+                                    }
+                                },
                                 onSelectTag = { newTag -> onUpdateTaskTag(task.id, newTag) },
                                 modifier = Modifier
                                     .graphicsLayer { alpha = chromeAlpha }
@@ -586,8 +609,8 @@ fun HomeScreen(
                     FloatingQuickAddDock(
                         text = draftTask,
                         selectedTag = draftTag,
-                        onTextChange = { draftTask = it },
-                        onSelectTag = { draftTag = it },
+                        onTextChange = { draftTask = it.take(TaskRepository.MAX_TITLE_LENGTH) },
+                        onSelectTag = { draftTagId = it.id },
                         onSubmit = {
                             if (draftTask.isNotBlank()) {
                                 onAddTask(draftTask, draftTag)
@@ -666,21 +689,21 @@ private fun requestPinWidget(
     context: android.content.Context,
     onFeedback: (String) -> Unit,
 ) {
+    val prompt = context.getString(R.string.pin_tasks_prompt)
+    val fallback = context.getString(R.string.pin_tasks_fallback)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context, GlassNoteWidgetReceiver::class.java)
-        if (appWidgetManager.isRequestPinAppWidgetSupported) {
+        val supported = runCatching { appWidgetManager.isRequestPinAppWidgetSupported }.getOrDefault(false)
+        if (supported) {
             LauncherIconManager.suppressNextBackgroundSwitch()
-            val accepted = appWidgetManager.requestPinAppWidget(provider, null, null)
-            if (accepted) {
-                onFeedback("Follow your launcher prompt to place the Tasks widget on your home screen.")
-            } else {
-                onFeedback("Long-press your home screen and choose Widgets → Tasks.")
-            }
+            val accepted = runCatching { appWidgetManager.requestPinAppWidget(provider, null, null) }
+                .getOrDefault(false)
+            onFeedback(if (accepted) prompt else fallback)
         } else {
-            onFeedback("Long-press your home screen and choose Widgets → Tasks.")
+            onFeedback(fallback)
         }
     } else {
-        onFeedback("Long-press your home screen and choose Widgets → Tasks.")
+        onFeedback(fallback)
     }
 }

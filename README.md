@@ -15,21 +15,25 @@ Most productivity apps make you open the full app for small updates. GlassSpace 
 
 ## Features
 
-- Create, edit, complete, and delete tasks.
-- Local offline storage using Room.
-- Resizable Android home-screen widget powered by Jetpack Glance.
-- Direct task completion from the widget.
-- Quick-add overlay that opens above the current screen.
-- Expand and minimize widget layouts.
-- Option to show or hide completed tasks in the widget.
-- Six accent themes:
+- Separate **Tasks** and **Habits** sections with independent home-screen widgets powered by Jetpack Glance.
+- Create, edit, tag, filter, complete, delete (with Undo), and clear completed tasks.
+- Track daily habits with a built-in streak bar, monthly calendar (Green fill, Crossed out, or Both), and live midnight rollover across time zones and DST changes.
+- Built-in daily habit reminders with a frosted-glass wheel time picker, notification channel, snooze/mark-done actions, and reboot/time-change rescheduling.
+- Local offline storage using Room (v4 with non-destructive migrations) and atomic toggle transactions.
+- Quick-add and quick-edit overlays above the home screen with draft preservation across rotation.
+- Dark and Light appearance modes, live widget transparency preview, corner sharpness, strikeout styles, haptics, subtle chimes, and independent confetti celebrations.
+- Ten accent themes with synced adaptive launcher icons:
   - Amber Sticky
   - Obsidian
   - Sage Mint
   - Lavender
   - Coral Note
   - Sky Frost
-- Persistent theme and widget preferences using DataStore.
+  - Crimson
+  - Tangerine
+  - Aqua Teal
+  - Orchid
+- Persistent preferences using DataStore with graceful I/O error recovery.
 
 ## Screenshots
 
@@ -56,7 +60,7 @@ cd GlassNote
 Run the unit and Robolectric tests:
 
 ```bash
-./gradlew test
+./gradlew testDebugUnitTest
 ```
 
 Build a debug APK:
@@ -71,7 +75,7 @@ The generated APK will be placed under:
 app/build/outputs/apk/debug/
 ```
 
-The repository currently provides the Unix-style `gradlew` wrapper. On Windows, run these commands through Git Bash or WSL, or generate the standard Windows wrapper before building from PowerShell.
+Note: The repository currently provides the Unix `gradlew` wrapper. On Windows, run commands through Git Bash or WSL, or run `gradle wrapper` to generate `gradlew.bat`.
 
 ## Add the widgets
 
@@ -88,63 +92,58 @@ The app also includes a **Pin Widget** action on both the Tasks and Habits scree
 GlassSpace is a native Kotlin Android app built with Jetpack Compose.
 
 ```text
-Compose screens
+Compose screens (Tasks / Habits)
       ↓
-TaskViewModel
+TaskViewModel / HabitViewModel
       ↓
-TaskRepository
+TaskRepository / HabitRepository
    ↙        ↘
 Room       DataStore
 database   preferences
       ↓
-Jetpack Glance home-screen widget
+Jetpack Glance widgets + AlarmManager reminders/midnight refresh
 ```
 
 Important modules:
 
-- `app/src/main/java/com/example/ui/screens` — main Compose screen.
+- `app/src/main/java/com/example/ui/screens` — Tasks and Habits Compose screens.
 - `app/src/main/java/com/example/ui/quickadd` — quick-add and quick-edit overlay.
-- `app/src/main/java/com/example/data/local` — Room entities, DAO, database, and preferences.
-- `app/src/main/java/com/example/data/repository` — task operations and widget synchronization.
-- `app/src/main/java/com/example/widget` — Jetpack Glance widget and widget actions.
+- `app/src/main/java/com/example/ui/celebration` — home-screen celebration overlay.
+- `app/src/main/java/com/example/data/local` — Room entities, atomic DAOs, migrations, and DataStore preferences.
+- `app/src/main/java/com/example/data/repository` — task/habit repositories and coalesced widget sync.
+- `app/src/main/java/com/example/reminder` — daily habit alarm scheduling, actions, and boot/time-change rescheduling.
+- `app/src/main/java/com/example/widget` — Tasks & Habits Jetpack Glance widgets and midnight refresh receiver.
 
 ## Privacy and data
 
-The current task flow is local-first. Tasks and preferences are stored on the device. Cloud synchronization, account login, and collaboration are not currently implemented.
+GlassSpace is strictly local-first with no `INTERNET` permission, no analytics, and no cloud sync. Cloud and device-transfer backups are disabled (`android:allowBackup="false"`) and database/DataStore paths are excluded in the backup XML rules so personal tasks and habits are not backed up in plaintext.
 
-The project does not currently include a configured export/import workflow. Users should treat this version as an early-stage app until backup and data portability are added.
+The project does not currently include an encrypted export/import workflow.
 
 ## Current limitations
 
-GlassSpace intentionally focuses on a simple tasks and habits experience. It currently does not provide:
-
-- Due dates or reminders.
-- Recurring tasks.
-- Priorities, labels, or projects.
-- Search, filtering, or manual task ordering.
-- Cross-device synchronization.
-- JSON/CSV export and import.
-- A published Play Store release.
+- No cross-device synchronization or account login.
+- No task due dates or recurring tasks (daily reminders apply to Habits).
+- No manual drag-to-reorder for tasks or habits.
+- No JSON/CSV export and import.
+- No published Play Store release yet.
 
 ## Roadmap
 
-Planned improvements include:
-
-1. Add undo support for deletion and clearing completed tasks.
-2. Add due dates, reminders, recurring tasks, and priorities.
-3. Add export/import and configure Android backup correctly.
-4. Improve accessibility, localization, and large-font support.
-5. Add broader widget, backup/restore, and process-death testing.
-6. Publish signed releases with installation instructions and changelogs.
+1. Add undo support for clearing completed tasks and habit deletion.
+2. Add encrypted local export/import.
+3. Add due dates and recurring tasks.
+4. Expand accessibility, localization, and large-font support.
+5. Add signed release publishing documentation and changelogs.
 
 ## Contributing
 
 Contributions are welcome. Before opening a pull request:
 
-1. Keep the widget fast and easy to use.
-2. Add or update tests for behavior changes.
-3. Verify the app on both a small and a large widget size.
-4. Run `./gradlew test` locally.
+1. Keep the widgets fast and easy to use.
+2. Add or update Robolectric tests for behavior changes.
+3. Verify both compact and expanded widget sizes.
+4. Run `./gradlew testDebugUnitTest` locally.
 5. Explain user-facing changes in the pull request description.
 
 ## License

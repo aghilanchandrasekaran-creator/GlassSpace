@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.util.Log
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.example.data.local.GlassNoteDatabase
@@ -13,8 +14,10 @@ import com.example.model.StrikeoutStyle
 import com.example.model.TaskTag
 import com.example.model.WidgetCornerStyle
 import com.example.widget.GlassNoteWidget
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 class TaskRepository(
@@ -24,8 +27,12 @@ class TaskRepository(
     private val onWidgetSyncRequested: suspend (Context) -> Unit = { ctx ->
         syncAllTaskWidgets(ctx)
         runCatching { HabitRepository.syncAllHabitWidgets(ctx) }
+            .onFailure { Log.w(TAG, "Failed to sync habit widgets from TaskRepository", it) }
     },
 ) {
+    private val syncMutex = Mutex()
+    private val syncDirty = AtomicBoolean(false)
+
     val tasksFlow: Flow<List<TodoTaskEntity>> = taskDao.observeAllTasks()
     val preferencesFlow: Flow<WidgetPreferences> = preferencesStore.preferencesFlow
 
@@ -48,19 +55,37 @@ class TaskRepository(
         return true
     }
 
-    suspend fun toggleTask(taskId: Long) {
-        val current = taskDao.getTaskById(taskId) ?: return
-        taskDao.setTaskCompleted(taskId, !current.isCompleted)
+    suspend fun restoreTask(task: TodoTaskEntity): Boolean {
+        val trimmed = sanitizeTitle(task.title)
+        if (trimmed.isEmpty()) return false
+        taskDao.insertTask(
+            TodoTaskEntity(
+                title = trimmed,
+                isCompleted = task.isCompleted,
+                createdAt = task.createdAt,
+                tagId = task.tagId,
+            )
+        )
         syncWidgets()
+        return true
+    }
+
+    /** Atomically toggles task completion. Returns the new completed state, or null if not found. */
+    suspend fun toggleTask(taskId: Long): Boolean? {
+        val updatedRows = taskDao.toggleTaskAtomic(taskId)
+        if (updatedRows == 0) return null
+        val updated = taskDao.getTaskById(taskId)
+        syncWidgets()
+        return updated?.isCompleted
     }
 
     suspend fun completeTask(taskId: Long): TodoTaskEntity? {
+        val newlyCompleted = taskDao.markTaskCompletedIfActive(taskId) > 0
         val current = taskDao.getTaskById(taskId) ?: return null
-        if (!current.isCompleted) {
-            taskDao.setTaskCompleted(taskId, true)
+        if (newlyCompleted) {
             syncWidgets()
         }
-        return current.copy(isCompleted = true)
+        return current
     }
 
     suspend fun updateTask(
@@ -71,24 +96,31 @@ class TaskRepository(
     ): Boolean {
         val trimmed = sanitizeTitle(rawTitle)
         if (trimmed.isEmpty()) return false
-        taskDao.updateTask(taskId, trimmed, isCompleted, tag.id)
+        val updatedRows = taskDao.updateTask(taskId, trimmed, isCompleted, tag.id)
+        if (updatedRows == 0) return false
         syncWidgets()
         return true
     }
 
-    suspend fun updateTaskTag(taskId: Long, tag: TaskTag) {
-        taskDao.updateTaskTag(taskId, tag.id)
+    suspend fun updateTaskTag(taskId: Long, tag: TaskTag): Boolean {
+        val updatedRows = taskDao.updateTaskTag(taskId, tag.id)
+        if (updatedRows == 0) return false
         syncWidgets()
+        return true
     }
 
-    suspend fun deleteTask(taskId: Long) {
-        taskDao.deleteTaskById(taskId)
+    suspend fun deleteTask(taskId: Long): Boolean {
+        val deletedRows = taskDao.deleteTaskById(taskId)
+        if (deletedRows == 0) return false
         syncWidgets()
+        return true
     }
 
     suspend fun clearCompletedTasks() {
-        taskDao.clearCompletedTasks()
-        syncWidgets()
+        val deletedRows = taskDao.clearCompletedTasks()
+        if (deletedRows > 0) {
+            syncWidgets()
+        }
     }
 
     suspend fun setTheme(preset: GlassThemePreset) {
@@ -147,11 +179,21 @@ class TaskRepository(
 
     private suspend fun syncWidgets() {
         withContext(Dispatchers.IO) {
-            runCatching { onWidgetSyncRequested(appContext) }
+            syncDirty.set(true)
+            if (!syncMutex.tryLock()) return@withContext
+            try {
+                while (syncDirty.getAndSet(false)) {
+                    runCatching { onWidgetSyncRequested(appContext) }
+                        .onFailure { Log.w(TAG, "Failed to sync task widgets", it) }
+                }
+            } finally {
+                syncMutex.unlock()
+            }
         }
     }
 
     companion object {
+        private const val TAG = "TaskRepository"
         const val MAX_TITLE_LENGTH = 200
 
         internal fun sanitizeTitle(raw: String): String =

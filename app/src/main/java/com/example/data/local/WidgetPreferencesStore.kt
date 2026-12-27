@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -12,7 +13,9 @@ import com.example.model.CalendarMarkStyle
 import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.WidgetCornerStyle
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -35,6 +38,7 @@ data class WidgetPreferences(
     val calendarMarkStyle: CalendarMarkStyle = CalendarMarkStyle.GREEN_FILL,
     val isHabitWidgetMinimized: Boolean = false,
     val habitCelebrationEnabled: Boolean = true,
+    val reminderRingtoneUri: String? = null,
 )
 
 class WidgetPreferencesStore(private val context: Context) {
@@ -54,9 +58,18 @@ class WidgetPreferencesStore(private val context: Context) {
         val CALENDAR_MARK_STYLE_ID = stringPreferencesKey("habit_calendar_mark_style_id")
         val HABIT_WIDGET_MINIMIZED = booleanPreferencesKey("is_habit_widget_minimized")
         val HABIT_CELEBRATION_ENABLED = booleanPreferencesKey("habit_completion_celebration_enabled")
+        val REMINDER_RINGTONE_URI = stringPreferencesKey("habit_reminder_ringtone_uri")
     }
 
-    val preferencesFlow: Flow<WidgetPreferences> = context.glassNoteDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<WidgetPreferences> = context.glassNoteDataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
         val rawTransparency = prefs[Keys.WIDGET_TRANSPARENCY] ?: 20
         WidgetPreferences(
             themePreset = GlassThemePreset.fromId(prefs[Keys.THEME_ID]),
@@ -73,6 +86,7 @@ class WidgetPreferencesStore(private val context: Context) {
             calendarMarkStyle = CalendarMarkStyle.fromId(prefs[Keys.CALENDAR_MARK_STYLE_ID]),
             isHabitWidgetMinimized = prefs[Keys.HABIT_WIDGET_MINIMIZED] ?: false,
             habitCelebrationEnabled = prefs[Keys.HABIT_CELEBRATION_ENABLED] ?: true,
+            reminderRingtoneUri = prefs[Keys.REMINDER_RINGTONE_URI]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -168,6 +182,17 @@ class WidgetPreferencesStore(private val context: Context) {
     suspend fun setHabitCelebrationEnabled(enabled: Boolean) {
         context.glassNoteDataStore.edit { prefs ->
             prefs[Keys.HABIT_CELEBRATION_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setReminderRingtoneUri(uri: String?) {
+        context.glassNoteDataStore.edit { prefs ->
+            val cleaned = uri?.trim()
+            if (cleaned.isNullOrEmpty()) {
+                prefs.remove(Keys.REMINDER_RINGTONE_URI)
+            } else {
+                prefs[Keys.REMINDER_RINGTONE_URI] = cleaned
+            }
         }
     }
 }

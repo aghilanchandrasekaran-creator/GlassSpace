@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -47,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +61,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,16 +93,20 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.local.HabitEntity
+import com.example.data.repository.TaskRepository
 import com.example.model.CalendarMarkStyle
 import com.example.model.GlassThemePreset
 import com.example.model.StrikeoutStyle
 import com.example.model.TaskTag
+import com.example.reminder.HabitReminderScheduler
 import com.example.ui.components.AnimatedGlassCheckbox
 import com.example.ui.components.CalendarMarkStyleSelector
 import com.example.ui.components.CelebrationEvent
 import com.example.ui.components.CelebrationHostOverlay
 import com.example.ui.components.CustomizeToggleRow
 import com.example.ui.components.HabitCalendarCard
+import com.example.ui.components.HabitReminderDialog
 import com.example.ui.components.HabitStreakBarCard
 import com.example.ui.components.LiveHabitWidgetPreviewCard
 import com.example.ui.components.StrikeoutStylePill
@@ -119,6 +131,8 @@ fun HabitsScreen(
     onSelectHabit: (Long?) -> Unit,
     onShiftMonth: (Int) -> Unit,
     onEditHabit: (Long) -> Unit,
+    onSetHabitReminder: (Long, Boolean, Int?, Int?) -> Unit,
+    onSetReminderRingtone: (String?) -> Unit = {},
     onDeleteHabit: (Long) -> Unit,
     onSelectCalendarMarkStyle: (CalendarMarkStyle) -> Unit,
     onSelectTransparency: (Int) -> Unit,
@@ -128,14 +142,34 @@ fun HabitsScreen(
     onLaunchQuickAddHabitOverlay: () -> Unit,
     onTransparencyPeekChanged: (Boolean) -> Unit = {},
 ) {
-    BackHandler(onBack = onBackToTasks)
-
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var draftHabit by remember { mutableStateOf("") }
+    var draftHabit by rememberSaveable { mutableStateOf("") }
     var showCustomizeCard by rememberSaveable { mutableStateOf(false) }
     var activeCelebration by remember { mutableStateOf<CelebrationEvent?>(null) }
+    var reminderDialogHabit by remember { mutableStateOf<HabitEntity?>(null) }
+    var deleteConfirmHabit by remember { mutableStateOf<HabitEntity?>(null) }
+    val notificationDeniedMsg = stringResource(R.string.habit_reminder_permission_denied)
+
+    BackHandler {
+        when {
+            reminderDialogHabit != null -> reminderDialogHabit = null
+            deleteConfirmHabit != null -> deleteConfirmHabit = null
+            showCustomizeCard -> showCustomizeCard = false
+            else -> onBackToTasks()
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            scope.launch {
+                snackbarHostState.showSnackbar(notificationDeniedMsg)
+            }
+        }
+    }
 
     var isScrubbingTransparency by remember { mutableStateOf(false) }
     var scrubPreviewPercent by remember(uiState.preferences.widgetTransparency) {
@@ -278,10 +312,10 @@ fun HabitsScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (uiState.habits.isEmpty()) {
-                                "BUILD DAILY MOMENTUM"
-                            } else {
-                                "${uiState.doneTodayCount} OF ${uiState.habits.size} DONE TODAY"
+                            text = when {
+                                uiState.habits.isEmpty() -> "BUILD DAILY MOMENTUM"
+                                uiState.doneTodayCount == uiState.habits.size -> "ALL COMPLETE TODAY"
+                                else -> "${uiState.doneTodayCount} OF ${uiState.habits.size} DONE TODAY"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (uiState.habits.isNotEmpty() && uiState.doneTodayCount == uiState.habits.size) {
@@ -645,7 +679,8 @@ fun HabitsScreen(
                                     onSelectHabit(next)
                                 },
                                 onEdit = { onEditHabit(item.habit.id) },
-                                onDelete = { onDeleteHabit(item.habit.id) },
+                                onOpenReminder = { reminderDialogHabit = item.habit },
+                                onDelete = { deleteConfirmHabit = item.habit },
                                 modifier = Modifier
                                     .graphicsLayer { alpha = chromeAlpha }
                                     .animateItem(
@@ -673,7 +708,7 @@ fun HabitsScreen(
                 ) {
                     FloatingQuickAddHabitDock(
                         text = draftHabit,
-                        onTextChange = { draftHabit = it },
+                        onTextChange = { draftHabit = it.take(TaskRepository.MAX_TITLE_LENGTH) },
                         onSubmit = {
                             if (draftHabit.isNotBlank()) {
                                 onAddHabit(draftHabit)
@@ -743,6 +778,96 @@ fun HabitsScreen(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .fillMaxSize(),
             )
+
+            reminderDialogHabit?.let { targetHabit ->
+                HabitReminderDialog(
+                    habitTitle = targetHabit.title,
+                    initialEnabled = targetHabit.reminderEnabled,
+                    initialHour = targetHabit.reminderHour,
+                    initialMinute = targetHabit.reminderMinute,
+                    initialRingtoneUri = uiState.preferences.reminderRingtoneUri,
+                    activePreset = activePreset,
+                    onSave = { enabled, hour, minute, ringtoneUri ->
+                        if (ringtoneUri != uiState.preferences.reminderRingtoneUri) {
+                            onSetReminderRingtone(ringtoneUri)
+                        }
+                        onSetHabitReminder(targetHabit.id, enabled, hour, minute)
+                        reminderDialogHabit = null
+                        val formatted = HabitReminderScheduler.formatReminderTime(context, hour, minute)
+                        if (enabled) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Daily alarm set for $formatted")
+                                }
+                            }
+                        } else {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Reminder paused for ${targetHabit.title}")
+                            }
+                        }
+                    },
+                    onRemove = {
+                        onSetHabitReminder(targetHabit.id, false, null, null)
+                        reminderDialogHabit = null
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Reminder removed")
+                        }
+                    },
+                    onDismiss = { reminderDialogHabit = null },
+                )
+            }
+
+            deleteConfirmHabit?.let { targetHabit ->
+                AlertDialog(
+                    onDismissRequest = { deleteConfirmHabit = null },
+                    containerColor = palette.surface,
+                    title = {
+                        Text(
+                            text = stringResource(R.string.habit_delete_dialog_title),
+                            color = palette.textPrimary,
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.habit_delete_dialog_message, targetHabit.title),
+                            color = palette.textSecondary,
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                onDeleteHabit(targetHabit.id)
+                                deleteConfirmHabit = null
+                            },
+                            modifier = Modifier.testTag("confirm_delete_habit_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_delete),
+                                color = palette.danger,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { deleteConfirmHabit = null },
+                            modifier = Modifier.testTag("cancel_delete_habit_button"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_cancel),
+                                color = palette.textSecondary,
+                            )
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -758,9 +883,11 @@ private fun HabitItemCard(
     onToggleToday: () -> Unit,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
+    onOpenReminder: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val palette = MaterialTheme.glass
     val cardShape = remember { RoundedCornerShape(18.dp) }
     val borderColor by animateColorAsState(
@@ -771,6 +898,20 @@ private fun HabitItemCard(
         },
         label = "habit_card_border",
     )
+    val hasActiveReminder = item.habit.reminderEnabled &&
+        item.habit.reminderHour != null &&
+        item.habit.reminderMinute != null
+    val reminderLabel = remember(context, item.habit.reminderHour, item.habit.reminderMinute, hasActiveReminder) {
+        if (hasActiveReminder) {
+            HabitReminderScheduler.formatReminderTime(
+                context,
+                item.habit.reminderHour!!,
+                item.habit.reminderMinute!!,
+            )
+        } else {
+            null
+        }
+    }
 
     Row(
         modifier = modifier
@@ -823,10 +964,11 @@ private fun HabitItemCard(
                     celebrationEnabled = celebrationEnabled,
                 )
             }
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -839,21 +981,67 @@ private fun HabitItemCard(
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
-                        text = if (item.currentStreak > 0) "${item.currentStreak} day streak" else "No streak yet",
+                        text = if (item.currentStreak > 0) "${item.currentStreak}d streak" else "No streak",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (item.currentStreak > 0) FontWeight.SemiBold else FontWeight.Normal,
                         ),
                         color = if (item.currentStreak > 0) doneGreen else palette.textMuted,
                         maxLines = 1,
+                        softWrap = false,
                     )
                 }
+
+                // Tappable daily reminder chip (compact visual pill inside accessible touch target)
+                val pillShape = remember { RoundedCornerShape(8.dp) }
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onOpenReminder)
+                        .testTag("habit_reminder_chip_${item.habit.id}"),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(pillShape)
+                            .background(
+                                if (reminderLabel != null) accentColor.copy(alpha = 0.16f)
+                                else palette.pillBackground
+                            )
+                            .border(
+                                width = 0.75.dp,
+                                color = if (reminderLabel != null) accentColor.copy(alpha = 0.45f)
+                                else palette.glassBorderSubtle,
+                                shape = pillShape,
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_ui_alarm),
+                            contentDescription = stringResource(R.string.cd_set_habit_reminder),
+                            tint = if (reminderLabel != null) accentColor else palette.textMuted,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = reminderLabel ?: stringResource(R.string.habit_reminder_add),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (reminderLabel != null) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (reminderLabel != null) accentColor else palette.textMuted,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
                 if (isSelected) {
                     Text(
-                        text = "• Showing in calendar",
+                        text = "• Calendar",
                         style = MaterialTheme.typography.labelSmall,
                         color = accentColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                     )
                 }
             }
@@ -987,21 +1175,21 @@ private fun requestPinHabitWidget(
     context: Context,
     onFeedback: (String) -> Unit,
 ) {
+    val prompt = context.getString(R.string.pin_habits_prompt)
+    val fallback = context.getString(R.string.pin_habits_fallback)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context, GlassNoteHabitWidgetReceiver::class.java)
-        if (appWidgetManager.isRequestPinAppWidgetSupported) {
+        val supported = runCatching { appWidgetManager.isRequestPinAppWidgetSupported }.getOrDefault(false)
+        if (supported) {
             LauncherIconManager.suppressNextBackgroundSwitch()
-            val accepted = appWidgetManager.requestPinAppWidget(provider, null, null)
-            if (accepted) {
-                onFeedback("Follow your launcher prompt to place the Habits widget on your home screen.")
-            } else {
-                onFeedback("Long-press your home screen and choose Widgets → Habits.")
-            }
+            val accepted = runCatching { appWidgetManager.requestPinAppWidget(provider, null, null) }
+                .getOrDefault(false)
+            onFeedback(if (accepted) prompt else fallback)
         } else {
-            onFeedback("Long-press your home screen and choose Widgets → Habits.")
+            onFeedback(fallback)
         }
     } else {
-        onFeedback("Long-press your home screen and choose Widgets → Habits.")
+        onFeedback(fallback)
     }
 }

@@ -20,11 +20,13 @@ import com.example.ui.celebration.CelebrationOverlayActivity
 import com.example.ui.components.CelebrationEvent
 import com.example.ui.components.buildMotivationalWinCopy
 import com.example.ui.quickadd.QuickAddActivity
+import com.example.reminder.HabitReminderScheduler
 import com.example.util.HabitDateUtils
 import com.example.util.LauncherIconManager
 import com.example.util.SoundEffectPlayer
 import com.example.util.StrikeoutHaptics
 import com.example.widget.GlassNoteHabitWidgetReceiver
+import java.util.Calendar
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -634,5 +636,270 @@ class ExampleRobolectricTest {
         assertEquals(TaskRepository.MAX_TITLE_LENGTH, savedHabit.length)
         assertFalse(savedHabit.contains('\u0007'))
         assertFalse(savedHabit.contains('\r'))
+    }
+
+    @Test
+    fun `database migration 3 to 4 preserves existing habits with disabled reminders`() {
+        val helperConfig = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(3) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        """
+                        CREATE TABLE IF NOT EXISTS `habits` (
+                            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                            `title` TEXT NOT NULL,
+                            `createdAt` INTEGER NOT NULL
+                        )
+                        """.trimIndent()
+                    )
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+
+        val helper = FrameworkSQLiteOpenHelperFactory().create(helperConfig)
+        val db = helper.writableDatabase
+        db.execSQL("INSERT INTO habits (id, title, createdAt) VALUES (5, 'Evening run', 1000)")
+        GlassNoteDatabase.MIGRATION_3_4.migrate(db)
+
+        db.query("SELECT title, reminderEnabled, reminderHour, reminderMinute FROM habits WHERE id = 5").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Evening run", cursor.getString(0))
+            assertEquals(0, cursor.getInt(1))
+            assertTrue(cursor.isNull(2))
+            assertTrue(cursor.isNull(3))
+        }
+        helper.close()
+    }
+
+    @Test
+    fun `habit reminder scheduler picks today when future, tomorrow when past, and honors forceTomorrow`() {
+        val nowCal = Calendar.getInstance().apply {
+            set(2026, Calendar.DECEMBER, 27, 15, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMillis = nowCal.timeInMillis
+
+        // 18:00 today is in the future
+        val todayTrigger = HabitReminderScheduler.computeNextTriggerMillis(18, 0, nowMillis)
+        val todayResult = Calendar.getInstance().apply { timeInMillis = todayTrigger }
+        assertEquals(27, todayResult.get(Calendar.DAY_OF_MONTH))
+        assertEquals(18, todayResult.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, todayResult.get(Calendar.MINUTE))
+
+        // 07:30 today already passed -> tomorrow
+        val tomorrowTrigger = HabitReminderScheduler.computeNextTriggerMillis(7, 30, nowMillis)
+        val tomorrowResult = Calendar.getInstance().apply { timeInMillis = tomorrowTrigger }
+        assertEquals(28, tomorrowResult.get(Calendar.DAY_OF_MONTH))
+        assertEquals(7, tomorrowResult.get(Calendar.HOUR_OF_DAY))
+        assertEquals(30, tomorrowResult.get(Calendar.MINUTE))
+
+        // forceTomorrow pushes even a future time to the next day
+        val forcedTrigger = HabitReminderScheduler.computeNextTriggerMillis(18, 0, nowMillis, forceTomorrow = true)
+        val forcedResult = Calendar.getInstance().apply { timeInMillis = forcedTrigger }
+        assertEquals(28, forcedResult.get(Calendar.DAY_OF_MONTH))
+        assertEquals(18, forcedResult.get(Calendar.HOUR_OF_DAY))
+    }
+
+    @Test
+    fun `habit repository manages reminders on create, update, complete, and delete`() = runTest {
+        val scheduled = mutableListOf<Triple<Long, Int?, Int?>>()
+        val cancelled = mutableListOf<Long>()
+        val dismissed = mutableListOf<Long>()
+        val habitRepository = HabitRepository(
+            appContext = context,
+            habitDao = database.habitDao(),
+            preferencesStore = WidgetPreferencesStore(context),
+            onHabitWidgetSyncRequested = {},
+            onReminderChanged = { _, habit ->
+                if (habit.reminderEnabled) {
+                    scheduled.add(Triple(habit.id, habit.reminderHour, habit.reminderMinute))
+                } else {
+                    cancelled.add(habit.id)
+                }
+            },
+            onReminderCancelled = { _, id -> cancelled.add(id) },
+            onNotificationDismissed = { _, id -> dismissed.add(id) },
+        )
+
+        assertTrue(habitRepository.addHabit("Go running", reminderEnabled = true, reminderHour = 18, reminderMinute = 0))
+        val habit = habitRepository.getAllHabitsOnce().first()
+        assertTrue(habit.reminderEnabled)
+        assertEquals(18, habit.reminderHour)
+        assertEquals(0, habit.reminderMinute)
+        assertEquals(1, scheduled.size)
+        assertEquals(Triple(habit.id, 18, 0), scheduled.first())
+
+        assertEquals(1, habitRepository.getHabitsWithReminders().size)
+
+        habitRepository.setHabitReminder(habit.id, enabled = true, hour = 19, minute = 30)
+        val updated = habitRepository.getHabitById(habit.id)
+        assertEquals(19, updated?.reminderHour)
+        assertEquals(30, updated?.reminderMinute)
+        assertEquals(2, scheduled.size)
+
+        habitRepository.completeHabitForToday(habit.id)
+        assertEquals(listOf(habit.id), dismissed)
+
+        habitRepository.setHabitReminder(habit.id, enabled = false, hour = 19, minute = 30)
+        assertTrue(habitRepository.getHabitsWithReminders().isEmpty())
+        assertTrue(cancelled.contains(habit.id))
+
+        habitRepository.deleteHabit(habit.id)
+        assertEquals(2, cancelled.count { it == habit.id })
+    }
+
+    @Test
+    fun `atomic updates return false for missing rows and restoreTask preserves task metadata`() = runTest {
+        assertFalse(repository.updateTask(999L, "Ghost task", false, TaskTag.WORK))
+        assertFalse(repository.updateTaskTag(999L, TaskTag.URGENT))
+        assertEquals(null, repository.toggleTask(999L))
+        assertFalse(repository.deleteTask(999L))
+
+        assertTrue(repository.addTask("Write docs", TaskTag.WORK))
+        val original = repository.getAllTasksOnce().first()
+        assertEquals(true, repository.toggleTask(original.id))
+        assertEquals(false, repository.toggleTask(original.id))
+        assertTrue(repository.deleteTask(original.id))
+        assertTrue(repository.getAllTasksOnce().isEmpty())
+
+        assertTrue(repository.restoreTask(original))
+        val restored = repository.getAllTasksOnce().first()
+        assertEquals("Write docs", restored.title)
+        assertEquals(TaskTag.WORK, restored.tag)
+        assertEquals(original.createdAt, restored.createdAt)
+
+        val habitRepository = HabitRepository(
+            appContext = context,
+            habitDao = database.habitDao(),
+            preferencesStore = WidgetPreferencesStore(context),
+            onHabitWidgetSyncRequested = {},
+        )
+        assertFalse(habitRepository.updateHabitTitle(999L, "Ghost habit"))
+        assertFalse(habitRepository.setHabitReminder(999L, true, 9, 0))
+        assertFalse(habitRepository.deleteHabit(999L))
+    }
+
+    @Test
+    fun `midnight rollover helper computes exact delay across standard and DST days`() {
+        val tz = java.util.TimeZone.getTimeZone("America/New_York")
+        // 2026-12-27 23:55:00 EST -> 5 min + 1s buffer
+        val lateNight = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.DECEMBER, 27, 23, 55, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            5L * 60L * 1000L + 1_000L,
+            HabitDateUtils.millisUntilNextLocalMidnight(lateNight.timeInMillis, tz, bufferMillis = 1_000L),
+        )
+
+        // Verify midnight transitions date key properly
+        val nextInstant = lateNight.timeInMillis + HabitDateUtils.millisUntilNextLocalMidnight(lateNight.timeInMillis, tz, bufferMillis = 1_000L)
+        assertEquals(20261227, HabitDateUtils.todayDateKey(lateNight.timeInMillis, tz))
+        assertEquals(20261228, HabitDateUtils.todayDateKey(nextInstant, tz))
+
+        // DST fall-back day (25-hour day in New York: Nov 1, 2026)
+        val dstStart = Calendar.getInstance(tz).apply {
+            set(2026, Calendar.NOVEMBER, 1, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val dstDelay = HabitDateUtils.millisUntilNextLocalMidnight(dstStart.timeInMillis, tz, bufferMillis = 0L)
+        assertEquals(25L * 60L * 60L * 1000L, dstDelay)
+    }
+
+    @Test
+    fun `manifest disables backup, sets singleTop on MainActivity, registers midnight receiver, and secures BootCompletedReceiver`() {
+        val appInfo = context.packageManager.getApplicationInfo(context.packageName, 0)
+        assertEquals(0, appInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)
+
+        val mainInfo = context.packageManager.getActivityInfo(
+            ComponentName(context, MainActivity::class.java),
+            0,
+        )
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TOP, mainInfo.launchMode)
+
+        val quickAddInfo = context.packageManager.getActivityInfo(
+            ComponentName(context, QuickAddActivity::class.java),
+            0,
+        )
+        assertEquals(0, quickAddInfo.flags and android.content.pm.ActivityInfo.FLAG_NO_HISTORY)
+
+        val bootInfo = context.packageManager.getReceiverInfo(
+            ComponentName(context, com.example.reminder.BootCompletedReceiver::class.java),
+            0,
+        )
+        assertFalse(bootInfo.exported)
+
+        val midnightInfo = context.packageManager.getReceiverInfo(
+            ComponentName(context, com.example.widget.HabitWidgetMidnightReceiver::class.java),
+            0,
+        )
+        assertFalse(midnightInfo.exported)
+    }
+
+    @Test
+    fun `launcher icon manager treats default state as enabled only for Amber Sticky`() {
+        val pm = context.packageManager
+        assertTrue(LauncherIconManager.isEffectivelyEnabled(pm, context.packageName, GlassThemePreset.AMBER_STICKY))
+        assertFalse(LauncherIconManager.isEffectivelyEnabled(pm, context.packageName, GlassThemePreset.CRIMSON_EMBER))
+    }
+
+    @Test
+    fun `celebration overlay infers habit mode from habitId even when isHabit flag is omitted`() {
+        val intent = Intent(context, CelebrationOverlayActivity::class.java).apply {
+            putExtra(CelebrationOverlayActivity.EXTRA_HABIT_ID, 77L)
+        }
+        ActivityScenario.launch<CelebrationOverlayActivity>(intent).use { scenario ->
+            scenario.onActivity { activity ->
+                assertFalse(activity.isFinishing)
+            }
+        }
+    }
+
+    @Test
+    fun `habit reminder ringtone derives distinct channel ids, handles silent, and builds system picker intent`() = runTest {
+        assertEquals(HabitReminderScheduler.CHANNEL_ID, HabitReminderScheduler.channelIdForRingtone(null))
+        assertEquals(HabitReminderScheduler.CHANNEL_ID, HabitReminderScheduler.channelIdForRingtone(""))
+        val silentChannelId = HabitReminderScheduler.channelIdForRingtone(HabitReminderScheduler.SILENT_RINGTONE_URI)
+        val customUri = "content://media/internal/audio/media/42"
+        val customChannelId = HabitReminderScheduler.channelIdForRingtone(customUri)
+        assertTrue(silentChannelId != HabitReminderScheduler.CHANNEL_ID)
+        assertTrue(customChannelId != HabitReminderScheduler.CHANNEL_ID)
+        assertTrue(customChannelId != silentChannelId)
+
+        assertEquals(
+            null,
+            HabitReminderScheduler.resolveAlarmUri(context, HabitReminderScheduler.SILENT_RINGTONE_URI),
+        )
+        assertEquals(
+            customUri,
+            HabitReminderScheduler.resolveAlarmUri(context, customUri)?.toString(),
+        )
+        assertEquals(
+            context.getString(R.string.habit_reminder_ringtone_silent),
+            HabitReminderScheduler.resolveRingtoneTitle(context, HabitReminderScheduler.SILENT_RINGTONE_URI),
+        )
+
+        val pickerIntent = HabitReminderScheduler.buildRingtonePickerIntent(context, customUri)
+        assertEquals(android.media.RingtoneManager.ACTION_RINGTONE_PICKER, pickerIntent.action)
+        assertEquals(
+            android.media.RingtoneManager.TYPE_ALARM,
+            pickerIntent.getIntExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, -1),
+        )
+        assertTrue(pickerIntent.getBooleanExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false))
+        assertTrue(pickerIntent.getBooleanExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false))
+
+        val store = WidgetPreferencesStore(context)
+        store.setReminderRingtoneUri(customUri)
+        assertEquals(customUri, store.getPreferencesOnce().reminderRingtoneUri)
+        store.setReminderRingtoneUri(HabitReminderScheduler.SILENT_RINGTONE_URI)
+        assertEquals(
+            HabitReminderScheduler.SILENT_RINGTONE_URI,
+            store.getPreferencesOnce().reminderRingtoneUri,
+        )
+        store.setReminderRingtoneUri(null)
+        assertEquals(null, store.getPreferencesOnce().reminderRingtoneUri)
     }
 }

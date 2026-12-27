@@ -132,11 +132,12 @@ private fun measureTextLinesDp(
         val maxPx = (safeMaxWidth * density).toInt().coerceAtLeast(1)
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, maxPx)
             .setAlignment(AndroidLayout.Alignment.ALIGN_NORMAL)
+            .setIncludePad(true)
             .setMaxLines(5)
             .build()
 
         val widths = (0 until layout.lineCount).map { line ->
-            ((layout.getLineWidth(line) / density) + 1f).coerceIn(6f, safeMaxWidth)
+            ((layout.getLineWidth(line) / density) + 2f).coerceIn(6f, safeMaxWidth)
         }
         val singleLineHeightDp = if (layout.lineCount > 0) {
             ((layout.getLineBottom(0) - layout.getLineTop(0)) / density).coerceAtLeast(14f)
